@@ -13,7 +13,7 @@ const VH = 900
 
 const init = () => {
   try {
-    if (!localStorage.getItem('keyline-demo-v2')) localStorage.setItem('keyline-demo-v2', JSON.stringify({ state: { tourSeen: true, helpSeen: true }, version: 0 }))
+    if (!localStorage.getItem('keyline-demo-v3')) localStorage.setItem('keyline-demo-v3', JSON.stringify({ state: { tourSeen: true, helpSeen: true }, version: 0 }))
   } catch {}
 }
 

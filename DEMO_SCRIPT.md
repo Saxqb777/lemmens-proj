@@ -3,7 +3,7 @@
 For a screen share with the packaging category lead.
 Left column: what to click. Right column: what to say. Keep it relaxed — let her click too.
 
-> Before the call: open the link, go to **Setup → Reset demo data**, and start on **New request**.
+> Before the call: open the link, go to **Configuration → Reset whole demo**, and start on **New request**.
 > You start as **Rania S. (BMB)**. Role switcher = bottom-left of the sidebar.
 >
 > **Shortcut:** the sidebar button **Take the guided tour** runs this whole story for you (19 steps, it clicks through the app). Just press Next and talk.
@@ -57,10 +57,18 @@ Left column: what to click. Right column: what to say. Keep it relaxed — let h
 | **Dashboard** | "Your brief says cut procurement time by X% by a date. Here it is: quoting time down from 15 h to about 5 h a week." |
 | Hover the bars, scroll to **Gaps in the spec menu** | "Volume, urgency, cycle time, self-service — and which packs to add to the menu next." |
 
-## 7. Setup — hand it to her (30 sec)
+## 7. Configuration: her control room (60 sec)
 
 | Click | Say |
 |---|---|
+| **Configuration** | "This is where *you* run the system. Business units, people, suppliers, materials, packs, prices, rules and targets all live here, and every page follows it." |
+| **Rate cards → Edit in app**, change one price, **Save** | "Change a price here…" then open **New request → Exact match**: "…and the request form uses it straight away." |
+| **Download workbook** | "Or do it all in Excel. The file comes already filled in. Change it, upload it back, and Keyline checks every row before anything changes." |
+| Upload a file with a mistake (e.g. "Matte") | "It tells you exactly where: sheet, row, column. It even suggests 'did you mean Matt?'. Nothing changes until it's right." |
+| **Targets** | "And your two blanks from the brief, the % and the date. The dashboard tracks against them." |
+| **Change history** | "Every change is logged, and you can undo the last one." |
+
+---|---|
 | **Setup** | "Everything you've seen runs on sample numbers. This page is the checklist of what we need from you to make it real." |
 | Section 8 **Targets** | "Including the two blanks in your brief — you pick the % and the date." |
 

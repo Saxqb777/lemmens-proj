@@ -31,6 +31,7 @@ const P: Record<string, string> = {
   layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
   flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
   target: 'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 2v5M12 17v5M2 12h5M17 12h5',
+  play: 'M8 5.5v13l10.5-6.5z',
 }
 
 export type IconName = keyof typeof P

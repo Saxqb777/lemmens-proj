@@ -190,6 +190,9 @@
 /* ── segmented ───────────────────────────────────────── */
 .seg {
   display: inline-flex;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: 3px;
   gap: 2px;
   background: var(--paper-2);

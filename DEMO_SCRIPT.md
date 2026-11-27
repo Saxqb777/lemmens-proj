@@ -5,6 +5,9 @@ Left column: what to click. Right column: what to say. Keep it relaxed — let h
 
 > Before the call: open the link, go to **Setup → Reset demo data**, and start on **New request**.
 > You start as **Rania S. (BMB)**. Role switcher = bottom-left of the sidebar.
+>
+> **Shortcut:** the sidebar button **Take the guided tour** runs this whole story for you (19 steps, it clicks through the app). Just press Next and talk.
+> Every page also has a **? circle** next to its title (or press `?`) that explains the page.
 
 ---
 

@@ -43,6 +43,16 @@ interface State {
   tickets: Ticket[]
   settings: Settings
   toasts: Toast[]
+  help: boolean
+  tour: { on: boolean; step: number }
+  tourSeen: boolean
+  helpSeen: boolean
+  openHelp: () => void
+  closeHelp: () => void
+  startTour: (step?: number) => void
+  setTourStep: (step: number) => void
+  endTour: () => void
+  markTourSeen: () => void
   setRole: (r: Role) => void
   submit: (draft: RequestDraft, m: MatchResult, switched: boolean) => Ticket
   sendQuote: (id: string, q: Omit<Quote, 'at' | 'by' | 'total'>, addToMenu?: { code: string; name: string }) => void
@@ -76,6 +86,16 @@ export const useStore = create<State>()(
       role: { kind: 'requester', bu: 'bmb' },
       ...fresh(),
       toasts: [],
+      help: false,
+      tour: { on: false, step: 0 },
+      tourSeen: false,
+      helpSeen: false,
+      openHelp: () => set({ help: true, helpSeen: true }),
+      closeHelp: () => set({ help: false }),
+      startTour: (step = 0) => set({ tour: { on: true, step }, tourSeen: true, help: false }),
+      setTourStep: (step) => set((s) => ({ tour: { ...s.tour, step } })),
+      endTour: () => set((s) => ({ tour: { ...s.tour, on: false } })),
+      markTourSeen: () => set({ tourSeen: true }),
 
       setRole: (role) => set({ role }),
 
@@ -215,7 +235,16 @@ export const useStore = create<State>()(
     {
       name: 'keyline-demo-v2',
       storage: createJSONStorage(() => safeStorage),
-      partialize: (s) => ({ role: s.role, specs: s.specs, suppliers: s.suppliers, tickets: s.tickets, settings: s.settings }),
+      partialize: (s) => ({
+        role: s.role,
+        specs: s.specs,
+        suppliers: s.suppliers,
+        tickets: s.tickets,
+        settings: s.settings,
+        tour: s.tour,
+        tourSeen: s.tourSeen,
+        helpSeen: s.helpSeen,
+      }),
     },
   ),
 )

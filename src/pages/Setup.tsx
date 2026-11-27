@@ -86,36 +86,38 @@ export default function Setup() {
 
         <div className="setup__main">
           <Sec i={0} desc="Who raises requests, and which ERP each business unit uses." need="Confirm the requester names for each BU.">
-            <table className="tbl">
-              <thead>
-                <tr>
-                  <th>Business unit</th>
-                  <th>Products</th>
-                  <th>ERP</th>
-                  <th>Today</th>
-                  <th>Requesters</th>
-                </tr>
-              </thead>
-              <tbody>
-                {BUS.map((b) => (
-                  <tr key={b.id}>
-                    <td>
-                      <span className="bulabel">
-                        <Avatar text={b.short} tone={BU_TONE[b.id]} /> <b>{b.name}</b>
-                      </span>
-                    </td>
-                    <td>{b.what}</td>
-                    <td className="mono">{b.erp}</td>
-                    <td>
-                      <Chip tone={b.segment === 'snacking' ? 'urgent' : 'ok'} dot={false}>
-                        {b.segment === 'snacking' ? 'Informal requests' : 'Structured'}
-                      </Chip>
-                    </td>
-                    <td>{b.requesters.join(', ')}</td>
+            <div className="tblwrap">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Business unit</th>
+                    <th>Products</th>
+                    <th>ERP</th>
+                    <th>Today</th>
+                    <th>Requesters</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {BUS.map((b) => (
+                    <tr key={b.id}>
+                      <td>
+                        <span className="bulabel">
+                          <Avatar text={b.short} tone={BU_TONE[b.id]} /> <b>{b.name}</b>
+                        </span>
+                      </td>
+                      <td>{b.what}</td>
+                      <td className="mono">{b.erp}</td>
+                      <td>
+                        <Chip tone={b.segment === 'snacking' ? 'urgent' : 'ok'} dot={false}>
+                          {b.segment === 'snacking' ? 'Informal requests' : 'Structured'}
+                        </Chip>
+                      </td>
+                      <td>{b.requesters.join(', ')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </Sec>
 
           <Sec

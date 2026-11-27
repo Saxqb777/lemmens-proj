@@ -311,6 +311,11 @@
     backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--rule);
   }
+  .topbar__right {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
   .topbar__brand {
     display: flex;
     align-items: center;

@@ -77,8 +77,11 @@
   flex-wrap: wrap;
   margin-bottom: 24px;
 }
-.tk__title {
+.tk__titlerow {
   margin: 8px 0 12px;
+}
+.tk__title {
+  margin: 0;
   font-size: clamp(24px, 2.6vw, 34px);
   line-height: 1.08;
   font-weight: 680;
@@ -126,7 +129,7 @@
 }
 @media (max-width: 1080px) {
   .tk__grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .tk__matwrap {
     height: 420px;
@@ -229,7 +232,7 @@
 }
 @media (max-width: 1080px) {
   .tk__lower {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

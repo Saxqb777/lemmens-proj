@@ -132,6 +132,7 @@ export default function NewRequest() {
                     key={e.key}
                     type="button"
                     className={`ex__btn ex__btn--${e.key}`}
+                data-tour={`ex-${e.key}`}
                     title={e.hint}
                     onClick={() => {
                       setDraft(e.make(specs))
@@ -148,7 +149,7 @@ export default function NewRequest() {
           />
         </div>
         <div className="nr__form">
-          <Section n={1} title="What's it for?">
+          <Section n={1} title="What's it for?" tour="sec-1">
             <div className="nr__row2">
               {role.kind === 'lead' ? (
                 <div className="field">
@@ -177,7 +178,7 @@ export default function NewRequest() {
           </Section>
 
           <Section n={2} title="Pack type">
-            <div className="tiles" role="radiogroup" aria-label="Pack type">
+            <div className="tiles" role="radiogroup" aria-label="Pack type" data-tour="tiles">
               {PACK_TYPES.map((p) => {
                 const sample = specs.find((s) => s.packType === p.id)
                 const on = p.id === draft.packType
@@ -278,7 +279,7 @@ export default function NewRequest() {
             </div>
           </Section>
 
-          <Section n={4} title="Quantity and date needed">
+          <Section n={4} title="Quantity and date needed" tour="timing">
             <div className="nr__row2">
               <NumberField
                 label={`Quantity (${pt.nounPlural})`}
@@ -315,7 +316,7 @@ export default function NewRequest() {
             <textarea className="input field__input" rows={3} placeholder="Shelf requirements, launch date, existing artwork reference…" value={draft.notes} onChange={(e) => set({ notes: e.target.value })} />
           </Section>
 
-          <div className={`submitbar submitbar--${m.status}`}>
+          <div className={`submitbar submitbar--${m.status}`} data-tour="submitbar">
             <div className="submitbar__text">
               {m.status === 'standard' && price && up ? (
                 <>
@@ -332,13 +333,13 @@ export default function NewRequest() {
               )}
               {touched && !valid && <span className="submitbar__err">Still needed: {missing.join(', ')}.</span>}
             </div>
-            <Button variant="primary" size="lg" iconRight="arrow" onClick={onSubmit}>
+            <Button variant="primary" size="lg" iconRight="arrow" onClick={onSubmit} data-tour="submit">
               {m.status === 'standard' ? 'Submit and get price' : 'Submit to procurement'}
             </Button>
           </div>
         </div>
 
-        <div className="nr__side">
+        <div className="nr__side" data-tour="mat">
           <Mat
             className="nr__mat"
             type={draft.packType}
@@ -395,9 +396,23 @@ export default function NewRequest() {
   )
 }
 
-function Section({ n, title, children, aside, optional }: { n: number; title: string; children: React.ReactNode; aside?: React.ReactNode; optional?: boolean }) {
+function Section({
+  n,
+  title,
+  children,
+  aside,
+  optional,
+  tour,
+}: {
+  n: number
+  title: string
+  children: React.ReactNode
+  aside?: React.ReactNode
+  optional?: boolean
+  tour?: string
+}) {
   return (
-    <motion.section className="sec" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: n * 0.04, duration: 0.3 }}>
+    <motion.section className="sec" data-tour={tour} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: n * 0.04, duration: 0.3 }}>
       <div className="sec__head">
         <span className="sec__n mono">{String(n).padStart(2, '0')}</span>
         <h2 className="sec__title">{title}</h2>

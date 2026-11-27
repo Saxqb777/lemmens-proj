@@ -9,6 +9,7 @@ import { Icon, RegMark, type IconName } from '../ui/Icon'
 import { Avatar } from '../ui/ui'
 import { CommandPalette } from './CommandPalette'
 import { PageBoundary } from './PageBoundary'
+import { HelpModal, Tour, TourInvite, TourLauncher, useHelpKey } from '../guide/Guide'
 import './shell.css'
 
 function NavItem({ to, icon, label, badge, end }: { to: string; icon: IconName; label: string; badge?: number | string; end?: boolean }) {
@@ -31,6 +32,7 @@ export function Shell() {
   const [cmd, setCmd] = useState(false)
   const [menu, setMenu] = useState(false)
   const loc = useLocation()
+  useHelpKey()
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -85,6 +87,8 @@ export function Shell() {
           <NavItem to="/setup" icon="setup" label="Setup" badge={`${done}/${SETUP_KEYS.length}`} />
         </nav>
 
+        <TourLauncher />
+
         <div className="side__spacer" />
 
         <div className="side__note">
@@ -103,9 +107,11 @@ export function Shell() {
           <RegMark size={20} />
           <span className="side__word">Keyline</span>
         </div>
-        <button className="topbar__menu" onClick={() => setCmd(true)} aria-label="Search">
-          <Icon name="search" size={18} />
-        </button>
+        <div className="topbar__right">
+          <button className="topbar__menu" onClick={() => setCmd(true)} aria-label="Search">
+            <Icon name="search" size={18} />
+          </button>
+        </div>
       </header>
       <div className="scrim" onClick={() => setMenu(false)} />
 
@@ -118,6 +124,9 @@ export function Shell() {
       </main>
 
       <CommandPalette open={cmd} onClose={() => setCmd(false)} />
+      <HelpModal />
+      <Tour />
+      <TourInvite />
       <Toaster />
     </div>
   )

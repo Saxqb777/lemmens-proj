@@ -7,7 +7,7 @@
 }
 @media (max-width: 1000px) {
   .hero {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .hero__text {
@@ -142,7 +142,7 @@
 }
 @media (max-width: 1000px) {
   .dgrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .dgrid .legend {

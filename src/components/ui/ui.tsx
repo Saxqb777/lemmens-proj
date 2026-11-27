@@ -2,6 +2,7 @@ import { motion } from 'motion/react'
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon, type IconName } from './Icon'
+import { HelpButton } from '../guide/Guide'
 import './ui.css'
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -47,7 +48,10 @@ export function PageHeader({ eyebrow, title, desc, actions }: { eyebrow?: ReactN
     <header className="ph">
       <div className="ph__text">
         {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-        <h1 className="ph__title">{title}</h1>
+        <div className="ph__titlerow">
+          <h1 className="ph__title">{title}</h1>
+          <HelpButton />
+        </div>
         {desc && <p className="ph__desc">{desc}</p>}
       </div>
       {actions && <div className="ph__actions">{actions}</div>}

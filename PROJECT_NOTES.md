@@ -34,6 +34,9 @@ Shared memory for future chats. Read this first.
 - Urgency is computed, never chosen: need-by vs earliest delivery (production + freight + artwork).
 - Sample data: 24 specs, 5 generic suppliers (A–E), ~280 seeded tickets over 10 weeks (`src/data/`).
 - ERP export: CSV PO line per BU's ERP format (`src/lib/erp.ts`).
+- Help: "?" circle next to every page title (and `?` key) opens a page explainer (`src/components/guide/content.ts`).
+- Guided tour: 19-step floating spotlight tour that drives the app (`src/components/guide/steps.ts`), launched from the sidebar, ⌘K, help modal, or the first-visit invite.
+- Live link: https://keyline-packaging.vercel.app (Vercel project `keyline-packaging`, deployed from branch `claude/happy-albattani-fyc600`).
 
 ## Open questions for her
 

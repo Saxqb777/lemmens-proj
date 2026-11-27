@@ -94,6 +94,26 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                     </Command.Item>
                   ))}
                 </Command.Group>
+                <Command.Group heading="Help">
+                  <Command.Item
+                    value="guided tour start walkthrough"
+                    onSelect={() => {
+                      onClose()
+                      useStore.getState().startTour(0)
+                    }}
+                  >
+                    <Icon name="play" /> Start the guided tour
+                  </Command.Item>
+                  <Command.Item
+                    value="help what is this page"
+                    onSelect={() => {
+                      onClose()
+                      useStore.getState().openHelp()
+                    }}
+                  >
+                    <Icon name="info" /> What is this page?
+                  </Command.Item>
+                </Command.Group>
                 <Command.Group heading="Demo">
                   <Command.Item
                     onSelect={() => {

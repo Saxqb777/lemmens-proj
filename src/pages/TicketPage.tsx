@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Mat } from '../components/dieline/Mat'
 import { LeadRuler, fmtUnitPrice } from '../components/request/Rulers'
 import { SpecSheet } from '../components/ticket/SpecSheet'
+import { HelpButton } from '../components/guide/Guide'
 import { Icon } from '../components/ui/Icon'
 import { Button, Chip, Eyebrow } from '../components/ui/ui'
 import { BU_BY_ID, PACK_BY_ID } from '../data/catalog'
@@ -94,7 +95,10 @@ export default function TicketPage() {
           <Eyebrow>
             {bu.name} · {bu.erp} · {t.requester} · {fmtDateTime(t.createdAt)}
           </Eyebrow>
-          <h1 className="tk__title">{t.draft.product}</h1>
+          <div className="ph__titlerow tk__titlerow">
+            <h1 className="tk__title">{t.draft.product}</h1>
+            <HelpButton />
+          </div>
           <div className="tk__chips">
             <span className="tk__id mono">{t.id}</span>
             <Chip tone={STATUS_TONE[t.status]}>{STATUS_LABEL[t.status]}</Chip>

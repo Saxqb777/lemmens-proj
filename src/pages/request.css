@@ -89,7 +89,7 @@
 
 @media (max-width: 1180px) {
   .nr {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'head' 'side' 'form';
     row-gap: 14px;
   }

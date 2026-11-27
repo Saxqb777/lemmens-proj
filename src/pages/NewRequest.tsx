@@ -27,10 +27,11 @@ export default function NewRequest() {
   const [params, setParams] = useSearchParams()
 
   const roleBu: BUId = role.kind === 'requester' ? role.bu : (BUS.find((b) => b.id === 'bmb') ?? BUS[0])?.id ?? 'bmb'
+  const ctx = { suppliers, settings }
   const [draft, setDraft] = useState<RequestDraft>(() => {
     const fromParam = specs.find((s) => s.id === params.get('spec'))
-    if (fromParam) return fromSpec(fromParam, roleBu)
-    return blankFor(defaultTypeFor(roleBu, specs), roleBu, specs)
+    if (fromParam) return fromSpec(fromParam, roleBu, '', ctx)
+    return blankFor(defaultTypeFor(roleBu, specs), roleBu, specs, undefined, ctx)
   })
   const [switched, setSwitched] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -38,7 +39,7 @@ export default function NewRequest() {
   // a role change resets the form to that BU
   useEffect(() => {
     if (role.kind === 'requester' && draft.bu !== role.bu) {
-      setDraft(blankFor(defaultTypeFor(role.bu, specs), role.bu, specs))
+      setDraft(blankFor(defaultTypeFor(role.bu, specs), role.bu, specs, undefined, ctx))
       setSwitched(false)
     }
   }, [role]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -47,7 +48,7 @@ export default function NewRequest() {
     const id = params.get('spec')
     const s = specs.find((x) => x.id === id)
     if (s) {
-      setDraft(fromSpec(s, roleBu))
+      setDraft(fromSpec(s, roleBu, '', ctx))
       setParams({}, { replace: true })
     }
   }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -76,7 +77,7 @@ export default function NewRequest() {
   }
   const setType = (t: PackTypeId) => {
     if (t === draft.packType) return
-    setDraft((d) => blankFor(t, d.bu, specs, { product: d.product, needBy: d.needBy, notes: d.notes, artwork: d.artwork }))
+    setDraft((d) => blankFor(t, d.bu, specs, { product: d.product, needBy: d.needBy, notes: d.notes, artwork: d.artwork }, ctx))
     setSwitched(false)
   }
   const fix = (d: Diff) => {
@@ -93,7 +94,7 @@ export default function NewRequest() {
   }
   const startFrom = () => {
     if (!m.spec) return
-    setDraft((cur) => ({ ...fromSpec(m.spec!, cur.bu, cur.product), qty: cur.qty, needBy: cur.needBy, notes: cur.notes }))
+    setDraft((cur) => ({ ...fromSpec(m.spec!, cur.bu, cur.product, ctx), qty: cur.qty, needBy: cur.needBy, notes: cur.notes }))
     setSwitched(true)
   }
 
@@ -112,7 +113,7 @@ export default function NewRequest() {
 
   const bu = BU_BY_ID[draft.bu]
   const up = price ? fmtUnitPrice(price.unit) : null
-  const examples = examplesFor(draft.bu, specs)
+  const examples = examplesFor(draft.bu, specs, ctx)
 
   return (
     <div className="nr-page">
@@ -275,7 +276,7 @@ export default function NewRequest() {
               {draft.artwork === 'new' && ref && (
                 <span className="field__hint">
                   New artwork adds one-off tooling (plates, cylinders or dies
-                  {price && price.tooling ? `, about AED ${fmtAED(price.tooling)}` : ''}) and {settings.newArtworkWeeks} week for proofs.
+                  {price && price.tooling ? `, about AED ${fmtAED(price.tooling)}` : ''}) and {settings.newArtworkWeeks} week{settings.newArtworkWeeks === 1 ? '' : 's'} for proofs.
                 </span>
               )}
             </div>

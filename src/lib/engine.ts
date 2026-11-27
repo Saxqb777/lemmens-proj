@@ -1,13 +1,15 @@
-import { addDays, differenceInCalendarDays, parseISO } from 'date-fns'
+import { addBusinessDays, addDays, differenceInCalendarDays, parseISO } from 'date-fns'
 import { PACK_BY_ID, isImport } from '../data/catalog'
 import type {
   Diff,
+  LeadPart,
   MatchResult,
   PriceBand,
   RequestDraft,
   Settings,
   Spec,
   Supplier,
+  Ticket,
   Urgency,
 } from '../data/types'
 
@@ -132,7 +134,7 @@ export function minUnits(spec: Spec) {
   return first
 }
 
-function bandFor(bands: PriceBand[], q: number) {
+export function bandFor(bands: PriceBand[], q: number) {
   let b = bands[0]
   for (const x of bands) if (q >= x.min) b = x
   return b
@@ -181,7 +183,7 @@ export function priceFor(spec: Spec, qty: number, artwork: 'repeat' | 'new', col
 
 export interface LeadInfo {
   weeks: number
-  parts: { label: string; weeks: number; tone: 'art' | 'make' | 'ship' }[]
+  parts: LeadPart[]
   earliest: Date
 }
 
@@ -194,6 +196,26 @@ export function leadFor(spec: Spec, supplier: Supplier | undefined, artwork: 're
   const weeks = parts.reduce((a, p) => a + p.weeks, 0)
   return { weeks, parts, earliest: addDays(from, Math.round(weeks * 7)) }
 }
+
+/** make the parts add up to a quoted total: production absorbs the difference, or every part scales if it can't */
+export function fitLead(parts: LeadPart[], total: number): LeadPart[] {
+  const sum = parts.reduce((a, p) => a + p.weeks, 0)
+  if (Math.abs(sum - total) < 1e-9) return parts.map((p) => ({ ...p }))
+  const make = parts.find((p) => p.tone === 'make')
+  if (make && make.weeks + (total - sum) >= 0.5) return parts.map((p) => (p === make ? { ...p, weeks: +(p.weeks + total - sum).toFixed(2) } : { ...p }))
+  const k = sum > 0 ? total / sum : 0
+  return parts.map((p) => ({ ...p, weeks: +(p.weeks * k).toFixed(2) }))
+}
+
+/** a lead time from stored parts, counted from a fixed date */
+export function leadFromParts(parts: LeadPart[], from: Date, total?: number): LeadInfo {
+  const fitted = total === undefined ? parts : fitLead(parts, total)
+  const weeks = total ?? fitted.reduce((a, p) => a + p.weeks, 0)
+  return { weeks, parts: fitted, earliest: addDays(from, Math.round(weeks * 7)) }
+}
+
+/** when procurement's quote is due: fixed when the request was routed (older requests fall back to the current response time) */
+export const dueOf = (t: Pick<Ticket, 'dueAt' | 'createdAt'>, slaDays: number) => (t.dueAt ? parseISO(t.dueAt) : addBusinessDays(parseISO(t.createdAt), slaDays))
 
 export function urgencyFor(needBy: string, earliest: Date, st: Settings): Urgency {
   const nb = parseISO(needBy)

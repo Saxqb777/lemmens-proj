@@ -1,4 +1,4 @@
-import { addDays, formatISO } from 'date-fns'
+import { addBusinessDays, addDays, formatISO } from 'date-fns'
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
@@ -20,7 +20,10 @@ import type {
   Supplier,
   Ticket,
 } from '../data/types'
-import { leadFor, priceFor, urgencyFor } from '../lib/engine'
+import { fitLead, leadFor, priceFor, urgencyFor } from '../lib/engine'
+import { compareIntegrity } from '../lib/integrity'
+import { AREA_LABEL } from '../lib/labels'
+import { codeProblem, specFromQuote } from '../lib/specs'
 
 const safeStorage: StateStorage = {
   getItem: (k) => {
@@ -63,12 +66,35 @@ export interface ConfigData {
 
 export const AREAS: AreaKey[] = ['bus', 'suppliers', 'options', 'specs', 'rates', 'rules', 'urgency', 'service', 'targets']
 
+/** a configuration change; requests can be part of it (a renamed supplier code follows into their quotes) */
+export type ConfigPatch = Partial<ConfigData> & { tickets?: Ticket[] }
+
+/** the requests a change touched: as they were, and as the change left them */
+interface TicketSnap {
+  before: Record<string, Ticket>
+  after: Record<string, Ticket>
+}
+
+interface UndoEntry {
+  entryId: number
+  before: Partial<ConfigData>
+  tickets?: TicketSnap
+  meta: Record<AreaKey, AreaMeta>
+  summary: string
+}
+
+export interface RestoreResult {
+  ok: boolean
+  /** what to tell the person: the reason it was blocked, or what happened */
+  text: string
+}
+
 interface State extends ConfigData {
   role: Role
   tickets: Ticket[]
   configMeta: Record<AreaKey, AreaMeta>
   configLog: ConfigLogEntry[]
-  undo: { entryId: number; before: Partial<ConfigData>; meta: Record<AreaKey, AreaMeta>; summary: string } | null
+  undo: UndoEntry | null
   toasts: Toast[]
   help: boolean
   tour: { on: boolean; step: number }
@@ -82,13 +108,17 @@ interface State extends ConfigData {
   markTourSeen: () => void
   setRole: (r: Role) => void
   submit: (draft: RequestDraft, m: MatchResult, switched: boolean) => Ticket
-  sendQuote: (id: string, q: Omit<Quote, 'at' | 'by' | 'total'>, addToMenu?: { code: string; name: string }) => void
+  /** sends the quote; returns why it was refused (an unusable spec code, say), or null */
+  sendQuote: (id: string, q: Omit<Quote, 'at' | 'by' | 'total' | 'leadParts'>, addToMenu?: { code: string; name: string }) => string | null
   order: (id: string) => void
   cancel: (id: string) => void
-  /** the one way configuration changes: logged, undoable, marks areas as "your data" */
-  applyConfig: (patch: Partial<ConfigData>, areas: AreaKey[], method: 'app' | 'excel', summary: string) => void
-  undoConfig: () => void
-  restoreSample: (area: AreaKey) => void
+  /** the one way configuration changes: logged, undoable, marks areas as "your data". Returns why it was refused, or null */
+  applyConfig: (patch: ConfigPatch, areas: AreaKey[], method: 'app' | 'excel', summary: string) => string | null
+  /** why the last change can't be undone right now, or null */
+  undoBlocked: () => string | null
+  /** undoes the last change; returns why it couldn't, or null */
+  undoConfig: () => string | null
+  restoreSample: (area: AreaKey) => RestoreResult
   toast: (text: string, tone?: Toast['tone']) => void
   dismissToast: (id: number) => void
   reset: () => void
@@ -125,6 +155,56 @@ const SLICES: Record<AreaKey, (keyof ConfigData)[]> = {
 let logSeq = Date.now()
 
 const nowISO = () => formatISO(new Date())
+
+const cfgOf = (s: ConfigData): ConfigData => ({ bus: s.bus, suppliers: s.suppliers, packOptions: s.packOptions, specs: s.specs, settings: s.settings })
+
+/** key order doesn't matter: specs built in different places list their fields differently */
+const stable = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map(stable) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stable((v as Record<string, unknown>)[k])])) : v
+const same = (a: unknown, b: unknown) => JSON.stringify(stable(a)) === JSON.stringify(stable(b))
+
+/** a requester whose business unit no longer exists moves to the first one */
+function fixRole(role: Role, bus: BU[]): Role {
+  if (role.kind !== 'requester' || bus.some((b) => b.id === role.bu)) return role
+  return bus[0] ? { kind: 'requester', bu: bus[0].id } : { kind: 'lead' }
+}
+
+/** what a change did to requests, for undo: only the requests it touched */
+function snapTickets(before: Ticket[], after: Ticket[]): TicketSnap | undefined {
+  const old = new Map(before.map((t) => [t.id, t]))
+  const snap: TicketSnap = { before: {}, after: {} }
+  for (const t of after) {
+    const o = old.get(t.id)
+    if (o && o !== t && !same(o, t)) {
+      snap.before[t.id] = o
+      snap.after[t.id] = t
+    }
+  }
+  return Object.keys(snap.before).length ? snap : undefined
+}
+
+/** undo a change to requests field by field, keeping anything that has changed since (a PO raised, say) */
+function revertTickets(tickets: Ticket[], snap?: TicketSnap): Ticket[] {
+  if (!snap) return tickets
+  return tickets.map((t) => {
+    const b = snap.before[t.id]
+    const a = snap.after[t.id]
+    if (!b || !a) return t
+    const out = { ...t } as Record<string, unknown>
+    const keys = new Set([...Object.keys(b), ...Object.keys(a)]) as Set<keyof Ticket>
+    for (const k of keys) if (!same(b[k], a[k]) && same(t[k], a[k])) out[k] = b[k]
+    return out as unknown as Ticket
+  })
+}
+
+/** the first problem a change would introduce, as a sentence, or null */
+function blocker(before: { cfg: ConfigData; tickets: Ticket[] }, after: { cfg: ConfigData; tickets: Ticket[] }) {
+  const { added } = compareIntegrity(before, after)
+  if (!added.length) return null
+  return added[0].text + (added.length > 1 ? ` (and ${added.length - 1} more problem${added.length > 2 ? 's' : ''})` : '')
+}
+
+const lower = (a: AreaKey) => AREA_LABEL[a].charAt(0).toLowerCase() + AREA_LABEL[a].slice(1)
 
 let toastSeq = 1
 
@@ -171,15 +251,18 @@ export const useStore = create<State>()(
           status: standard ? 'priced' : 'review',
           urgency: urgencyFor(draft.needBy, earliest, settings),
           earliest: formatISO(earliest, { representation: 'date' }),
+          leadParts: lead?.parts,
           events: [{ at: formatISO(at), kind: 'created', text: 'Request submitted', by: requester }],
         }
         if (switched && m.spec) t.events.push({ at: formatISO(at), kind: 'switched', text: `Switched to standard ${m.spec.code}`, by: requester })
         if (standard && m.spec && lead) {
           const p = priceFor(m.spec, draft.qty, draft.artwork, draft.colours, draft.dims)
           t.pricedAt = formatISO(at)
-          t.quote = { unit: p.unit, total: p.total, tooling: p.tooling, leadWeeks: lead.weeks, supplierId: m.spec.supplierId, at: t.pricedAt, by: 'rate card' }
+          t.quote = { unit: p.unit, total: p.total, tooling: p.tooling, leadWeeks: lead.weeks, leadParts: lead.parts, supplierId: m.spec.supplierId, at: t.pricedAt, by: 'rate card' }
           t.events.push({ at: t.pricedAt, kind: 'priced', text: `Priced from rate card ${m.spec.code}`, by: 'Keyline' })
         } else {
+          // the due date is fixed now, so a later change to the response time doesn't move it
+          t.dueAt = formatISO(addBusinessDays(at, settings.slaDays))
           t.events.push({
             at: formatISO(at),
             kind: 'routed',
@@ -192,59 +275,48 @@ export const useStore = create<State>()(
       },
 
       sendQuote: (id, q, addToMenu) => {
+        const s = get()
+        const t = s.tickets.find((x) => x.id === id)
+        if (!t) return 'That request no longer exists.'
         const at = nowISO()
-        set((s) => {
-          let specs = s.specs
-          const tickets = s.tickets.map((t) => {
-            if (t.id !== id) return t
-            const total = q.unit * t.draft.qty + q.tooling
-            const events = [...t.events, { at, kind: 'quoted' as const, text: 'Quote sent to requester', by: LEAD_NAME }]
-            let specId = t.specId
-            if (addToMenu) {
-              const base = s.specs.find((x) => x.id === t.closestSpecId)
-              const spec: Spec = {
-                id: addToMenu.code,
-                code: addToMenu.code,
-                name: addToMenu.name,
-                packType: t.draft.packType,
-                bus: [t.draft.bu],
-                dims: { ...t.draft.dims },
-                opts: { ...t.draft.opts },
-                colours: Math.max(t.draft.colours, base?.colours ?? 0),
-                supplierId: q.supplierId,
-                productionWeeks: Math.max(1, q.leadWeeks - (s.suppliers.find((x) => x.id === q.supplierId)?.freightWeeks ?? 0.5)),
-                bands: base
-                  ? base.bands.map((b, i) => ({ min: b.min, price: +(q.unit * (1 - i * 0.09)).toFixed(3) }))
-                  : [{ min: t.draft.qty, price: q.unit }],
-                tooling: base?.tooling ?? {},
-                gsm: base?.gsm,
-                validUntil: base?.validUntil ?? '2027-03-31',
-                sample: false,
-                addedFrom: t.id,
-              }
-              specs = [...specs, spec]
-              specId = spec.id
-              events.push({ at, kind: 'menu', text: `Added to spec menu as ${spec.code}`, by: LEAD_NAME })
-            }
-            return {
-              ...t,
-              status: 'quoted' as const,
-              pricedAt: at,
-              specId,
-              quote: { ...q, total, at, by: 'procurement' as const },
-              events,
-            }
-          })
-          if (!addToMenu) return { tickets, specs }
-          const entry: ConfigLogEntry = { id: ++logSeq, at, areas: ['specs', 'rates'], method: 'app', summary: `Added ${addToMenu.code} to the spec menu from ${id}` }
-          return {
-            tickets,
-            specs,
-            configLog: [entry, ...s.configLog].slice(0, 60),
-            configMeta: { ...s.configMeta, specs: { source: 'app', at }, rates: { source: 'app', at } },
-            undo: { entryId: entry.id, before: { specs: s.specs }, meta: s.configMeta, summary: entry.summary },
-          }
+        let spec: Spec | undefined
+        if (addToMenu) {
+          const bad = codeProblem(addToMenu.code, s.specs)
+          if (bad) return bad
+          if (!addToMenu.name.trim()) return 'Give the new spec a name.'
+          spec = specFromQuote(t, q, addToMenu, s)
+          const why = blocker({ cfg: cfgOf(s), tickets: s.tickets }, { cfg: { ...cfgOf(s), specs: [...s.specs, spec] }, tickets: s.tickets })
+          if (why) return `Can't add ${spec.code} to the menu: ${why}`
+        }
+        // the lead time breakdown is fixed with the quote: production absorbs the difference from the rate card
+        const ref = spec ?? s.specs.find((x) => x.id === t.closestSpecId)
+        const sup = s.suppliers.find((x) => x.id === q.supplierId)
+        const leadParts = ref ? fitLead(leadFor(ref, sup, t.draft.artwork, s.settings).parts, q.leadWeeks) : [{ label: 'Supplier lead time', weeks: q.leadWeeks, tone: 'make' as const }]
+        const total = q.unit * t.draft.qty + q.tooling
+        const events = [...t.events, { at, kind: 'quoted' as const, text: 'Quote sent to requester', by: LEAD_NAME }]
+        if (spec) events.push({ at, kind: 'menu', text: `Added to spec menu as ${spec.code}`, by: LEAD_NAME })
+        const next: Ticket = {
+          ...t,
+          status: 'quoted',
+          pricedAt: at,
+          specId: spec ? spec.id : t.specId,
+          quote: { ...q, total, leadParts, at, by: 'procurement' },
+          events,
+        }
+        const tickets = s.tickets.map((x) => (x.id === id ? next : x))
+        if (!spec) {
+          set({ tickets })
+          return null
+        }
+        const entry: ConfigLogEntry = { id: ++logSeq, at, areas: ['specs', 'rates'], method: 'app', summary: `Added ${spec.code} · ${spec.name} to the spec menu from ${id}` }
+        set({
+          tickets,
+          specs: [...s.specs, spec],
+          configLog: [entry, ...s.configLog].slice(0, 60),
+          configMeta: { ...s.configMeta, specs: { source: 'app', at }, rates: { source: 'app', at } },
+          undo: { entryId: entry.id, before: { specs: s.specs }, meta: s.configMeta, summary: entry.summary },
         })
+        return null
       },
 
       order: (id) => {
@@ -275,27 +347,54 @@ export const useStore = create<State>()(
       applyConfig: (patch, areas, method, summary) => {
         const at = nowISO()
         const s = get()
+        const { tickets: nextTickets, ...cfgPatch } = patch
+        const cur = { cfg: cfgOf(s), tickets: s.tickets }
+        const after = { cfg: { ...cur.cfg, ...cfgPatch }, tickets: nextTickets ?? s.tickets }
+        const why = blocker(cur, after)
+        if (why) return why
         const keys = [...new Set(areas.flatMap((a) => SLICES[a]))]
         const before: Partial<ConfigData> = {}
         for (const k of keys) (before as Record<string, unknown>)[k] = s[k]
-        for (const k of Object.keys(patch) as (keyof ConfigData)[]) (before as Record<string, unknown>)[k] = s[k]
+        for (const k of Object.keys(cfgPatch) as (keyof ConfigData)[]) (before as Record<string, unknown>)[k] = s[k]
         const entry: ConfigLogEntry = { id: ++logSeq, at, areas, method, summary }
         const meta = { ...s.configMeta }
         for (const a of areas) meta[a] = { source: method, at }
         set({
-          ...patch,
+          ...cfgPatch,
+          ...(nextTickets ? { tickets: nextTickets } : {}),
+          role: fixRole(s.role, after.cfg.bus),
           configMeta: meta,
           configLog: [entry, ...s.configLog].slice(0, 60),
-          undo: { entryId: entry.id, before, meta: s.configMeta, summary },
+          undo: { entryId: entry.id, before, tickets: nextTickets ? snapTickets(s.tickets, nextTickets) : undefined, meta: s.configMeta, summary },
         })
+        return null
+      },
+
+      undoBlocked: () => {
+        const s = get()
+        if (!s.undo) return null
+        const cur = { cfg: cfgOf(s), tickets: s.tickets }
+        const why = blocker(cur, { cfg: { ...cur.cfg, ...s.undo.before }, tickets: revertTickets(s.tickets, s.undo.tickets) })
+        return why ? `Can't undo "${s.undo.summary}": ${why}` : null
       },
 
       undoConfig: () => {
         const s = get()
-        if (!s.undo) return
+        if (!s.undo) return null
+        const why = s.undoBlocked()
+        if (why) return why
         const at = nowISO()
+        const cfg = { ...cfgOf(s), ...s.undo.before }
         const entry: ConfigLogEntry = { id: ++logSeq, at, areas: [], method: 'undo', summary: `Undid: ${s.undo.summary}` }
-        set({ ...s.undo.before, configMeta: s.undo.meta, configLog: [entry, ...s.configLog].slice(0, 60), undo: null })
+        set({
+          ...s.undo.before,
+          tickets: revertTickets(s.tickets, s.undo.tickets),
+          role: fixRole(s.role, cfg.bus),
+          configMeta: s.undo.meta,
+          configLog: [entry, ...s.configLog].slice(0, 60),
+          undo: null,
+        })
+        return null
       },
 
       restoreSample: (area) => {
@@ -303,11 +402,38 @@ export const useStore = create<State>()(
         const s = get()
         const at = nowISO()
         let patch: Partial<ConfigData> = {}
+        let summary = `Restored sample data: ${AREA_LABEL[area]}`
+        let note = ''
+        const meta = { ...s.configMeta, [area]: { source: 'sample' as const } }
         if (area === 'bus') patch = { bus: sample.bus }
         else if (area === 'suppliers') patch = { suppliers: sample.suppliers }
         else if (area === 'options') patch = { packOptions: sample.packOptions }
-        else if (area === 'specs' || area === 'rates') patch = { specs: sample.specs }
-        else {
+        else if (area === 'specs') {
+          patch = { specs: sample.specs }
+          meta.specs = meta.rates = { source: 'sample' }
+          // requests keep their own data; just say how many open ones pointed at specs that go away
+          const kept = new Set(sample.specs.map((x) => x.id))
+          const open = s.tickets.filter((t) => ['review', 'priced', 'quoted'].includes(t.status) && [t.specId, t.closestSpecId].some((x) => x && !kept.has(x)))
+          if (open.length) note = ` ${open.length} open request${open.length > 1 ? 's' : ''} referred to specs that are no longer on the menu. They keep their own details and prices.`
+        } else if (area === 'rates') {
+          // prices only: specs keep their sizes, and specs you added stay with their own rate cards
+          const byCode = new Map(sample.specs.map((x) => [x.code, x]))
+          let n = 0
+          const specs = s.specs.map((x) => {
+            const smp = byCode.get(x.code)
+            if (!smp) return x
+            n++
+            const next = { ...x, bands: smp.bands, tooling: smp.tooling, validUntil: smp.validUntil }
+            return { ...next, sample: same({ ...next, sample: true }, { ...smp, id: x.id }) }
+          })
+          patch = { specs }
+          const own = s.specs.length - n
+          if (own) {
+            meta.rates = s.configMeta.rates
+            note = ` ${own} spec${own > 1 ? 's' : ''} you added keep${own > 1 ? '' : 's'} ${own > 1 ? 'their' : 'its'} own rate card${own > 1 ? 's' : ''}.`
+          }
+          summary = `Restored sample prices for ${n} rate card${n === 1 ? '' : 's'}`
+        } else {
           const keys: Record<string, (keyof Settings)[]> = {
             rules: ['tolMm', 'nearPct', 'maxOptionDiffs'],
             urgency: ['newArtworkWeeks', 'tightBufferDays'],
@@ -318,12 +444,21 @@ export const useStore = create<State>()(
           for (const k of keys[area]) (next as Record<string, unknown>)[k] = sample.settings[k]
           patch = { settings: next }
         }
+        const cur = { cfg: cfgOf(s), tickets: s.tickets }
+        const nextCfg = { ...cur.cfg, ...patch }
+        const why = blocker(cur, { cfg: nextCfg, tickets: s.tickets })
+        if (why) return { ok: false, text: `Can't restore ${lower(area)}: ${why}` }
         const before: Partial<ConfigData> = {}
         for (const k of Object.keys(patch) as (keyof ConfigData)[]) (before as Record<string, unknown>)[k] = s[k]
-        const entry: ConfigLogEntry = { id: ++logSeq, at, areas: [area], method: 'reset', summary: `Restored sample data` }
-        const meta = { ...s.configMeta, [area]: { source: 'sample' as const } }
-        if (area === 'specs' || area === 'rates') meta.specs = meta.rates = { source: 'sample' }
-        set({ ...patch, configMeta: meta, configLog: [entry, ...s.configLog].slice(0, 60), undo: { entryId: entry.id, before, meta: s.configMeta, summary: entry.summary } })
+        const entry: ConfigLogEntry = { id: ++logSeq, at, areas: area === 'specs' ? ['specs', 'rates'] : [area], method: 'reset', summary }
+        set({
+          ...patch,
+          role: fixRole(s.role, nextCfg.bus),
+          configMeta: meta,
+          configLog: [entry, ...s.configLog].slice(0, 60),
+          undo: { entryId: entry.id, before, meta: s.configMeta, summary: entry.summary },
+        })
+        return { ok: true, text: `${AREA_LABEL[area]} restored to sample data.${note}` }
       },
 
       toast: (text, tone = 'ok') => {
@@ -336,7 +471,7 @@ export const useStore = create<State>()(
       reset: () => set({ ...fresh(), role: { kind: 'requester', bu: 'bmb' } }),
     }),
     {
-      name: 'keyline-demo-v3',
+      name: 'keyline-demo-v4',
       storage: createJSONStorage(() => safeStorage),
       partialize: (s) => ({
         role: s.role,

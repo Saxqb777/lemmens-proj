@@ -111,6 +111,22 @@
   color: var(--ink);
   font-weight: 500;
 }
+.se__err {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--urgent);
+}
+.se__code.is-err,
+.se__name.is-err {
+  border-color: var(--urgent);
+  background: var(--urgent-wash);
+}
+.se__footmsg {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--urgent);
+}
 .se__foot {
   position: sticky;
   bottom: 0;

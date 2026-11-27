@@ -36,7 +36,7 @@ export const HELP: Record<PageKey, HelpPage> = {
   tickets: {
     title: 'Requests',
     purpose: 'Every request with its ticket number and status, so nobody chases by email.',
-    who: 'Requesters see their business unit. The Category Lead sees all four.',
+    who: 'Requesters see their business unit. The Category Lead sees every business unit.',
     whoTone: 'both',
     can: [
       'Filter by status: priced, with procurement, PO raised.',
@@ -96,7 +96,7 @@ export const HELP: Record<PageKey, HelpPage> = {
     can: [
       'Compare quoting hours per week with the 15 h baseline and the target.',
       'Track self-service rate, quote wait, urgency and spend.',
-      'Switch between snacking BUs, organised BUs or all four.',
+      'Switch between snacking BUs, organised BUs or all BUs. The headline quoting-time figure always measures the snacking BUs, where the brief’s baseline comes from.',
       'Add packs people keep asking for to the menu, from "Gaps in the spec menu".',
     ],
     tip: 'Hover any bar to see the numbers. "Table" shows the data behind a chart.',

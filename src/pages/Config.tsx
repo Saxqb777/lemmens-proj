@@ -1,3 +1,4 @@
+import { format } from 'date-fns'
 import { AnimatePresence, motion } from 'motion/react'
 import { useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -132,6 +133,8 @@ export default function Config() {
   const log = useStore((s) => s.configLog)
   const undo = useStore((s) => s.undo)
   const undoConfig = useStore((s) => s.undoConfig)
+  // undo is checked like any other change: it can't leave a spec or request pointing at nothing
+  const undoReason = useStore((s) => (s.undo ? s.undoBlocked() : null))
   const restoreSample = useStore((s) => s.restoreSample)
   const reset = useStore((s) => s.reset)
   const toast = useStore((s) => s.toast)
@@ -165,7 +168,7 @@ export default function Config() {
     suppliers: [`${suppliers.length} suppliers`, `${suppliers.filter((s) => isImport(s)).length} importing`],
     options: [`${PACK_TYPES.length} pack types`, `${PACK_TYPES.reduce((a, p) => a + p.options.reduce((b, o) => b + (packOptions[p.id]?.[o.key]?.length ?? 0), 0), 0)} allowed values`],
     specs: [`${specs.length} standard specs`, `${specs.filter((s) => s.sample).length} still sample`],
-    rates: [`${specs.length} rate cards`, `${specs.filter((s) => s.validUntil && s.validUntil < new Date().toISOString().slice(0, 10)).length} expired`],
+    rates: [`${specs.length} rate cards`, `${specs.filter((s) => s.validUntil && s.validUntil < format(new Date(), 'yyyy-MM-dd')).length} expired`],
     rules: [`±${settings.tolMm} mm exact`, `within ${settings.nearPct}% = close`, `${settings.maxOptionDiffs} option diffs`],
     urgency: [`artwork +${settings.newArtworkWeeks} wk`, `tight under ${settings.tightBufferDays} days`],
     service: [`reply in ${settings.slaDays} working days`, `${settings.minutesPerQuote} min per quote`, `baseline ${settings.baselineHours} h/wk`],
@@ -314,8 +317,8 @@ export default function Config() {
                         <button
                           className="area__restore"
                           onClick={() => {
-                            restoreSample(d.key)
-                            toast(`${AREA_LABEL[d.key]} restored to sample data`, 'info')
+                            const r = restoreSample(d.key)
+                            toast(r.text, 'info')
                           }}
                         >
                           Restore sample
@@ -343,9 +346,12 @@ export default function Config() {
                 <Button
                   size="sm"
                   icon="reset"
+                  className={undoReason ? 'is-blocked' : ''}
+                  aria-disabled={!!undoReason}
+                  title={undoReason ?? `Undo: ${undo.summary}`}
                   onClick={() => {
-                    undoConfig()
-                    toast('Last change undone', 'info')
+                    const why = undoConfig()
+                    toast(why ?? 'Last change undone', 'info')
                   }}
                 >
                   Undo last change
@@ -353,6 +359,12 @@ export default function Config() {
               )}
             </div>
             <div className="card__body">
+              {undo && undoReason && (
+                <p className="hist__blocked">
+                  <Icon name="info" size={14} />
+                  <span>{undoReason}</span>
+                </p>
+              )}
               {log.length === 0 ? (
                 <p className="hist__empty">No changes yet. Everything you change here, in the app or by Excel, is listed with its date.</p>
               ) : (

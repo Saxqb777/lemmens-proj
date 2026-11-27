@@ -9,9 +9,9 @@ import { Icon } from '../components/ui/Icon'
 import { Avatar, Button, Drawer, PageHeader, Segmented } from '../components/ui/ui'
 import { PACK_BY_ID, PACK_TYPES } from '../data/catalog'
 import type { BUId, Spec, Ticket } from '../data/types'
-import { dimsLabel, fmtAED } from '../lib/engine'
+import { dimsLabel, fmtAED, leadFor, priceFor } from '../lib/engine'
 import { fmtDate } from '../lib/labels'
-import { nextCode } from '../lib/specs'
+import { nextCode, specFromQuote } from '../lib/specs'
 import { useBUMap, useBUs, useStore } from '../store/store'
 import './dashboard.css'
 
@@ -30,6 +30,7 @@ export default function Dashboard() {
   const BUS = useBUs()
   const tickets = useStore((s) => s.tickets)
   const specs = useStore((s) => s.specs)
+  const suppliers = useStore((s) => s.suppliers)
   const settings = useStore((s) => s.settings)
   const [seg, setSeg] = useState<Seg>('snacking')
   const [table, setTable] = useState(false)
@@ -40,17 +41,22 @@ export default function Dashboard() {
     const end = startOfDay(subDays(now, -1))
     const weekStart = (i: number) => subDays(end, (WEEKS - i) * 7)
     const inSeg = (t: Ticket) => seg === 'all' || BU_BY_ID[t.draft.bu].segment === seg
-    const scoped = tickets.filter(inSeg)
-    const byWeek = Array.from({ length: WEEKS }, (_, i) => {
-      const a = weekStart(i), b = weekStart(i + 1)
-      return scoped.filter((t) => {
-        const c = parseISO(t.createdAt)
-        return c >= a && c < b
+    const weekly = (list: Ticket[]) =>
+      Array.from({ length: WEEKS }, (_, i) => {
+        const a = weekStart(i), b = weekStart(i + 1)
+        return list.filter((t) => {
+          const c = parseISO(t.createdAt)
+          return c >= a && c < b
+        })
       })
-    })
+    const byWeek = weekly(tickets.filter(inSeg))
     const labels = byWeek.map((_, i) => format(weekStart(i), 'd MMM'))
     const mpq = settings.minutesPerQuote / 60
-    const hours = byWeek.map((w) => w.filter((t) => t.outcome === 'custom').length * mpq)
+    // the brief's quoting baseline is for the snacking BUs, so the headline always measures them, whatever the filter
+    const heroOnSnacking = BUS.some((b) => b.segment === 'snacking')
+    const heroWeeks = weekly(heroOnSnacking ? tickets.filter((t) => BU_BY_ID[t.draft.bu].segment === 'snacking') : tickets)
+    const heroQuotes = heroWeeks.map((w) => w.filter((t) => t.outcome === 'custom').length)
+    const hours = heroQuotes.map((n) => n * mpq)
     const recentHours = (hours[WEEKS - 1] + hours[WEEKS - 2]) / 2
     const reduction = settings.baselineHours ? Math.round((1 - recentHours / settings.baselineHours) * 100) : 0
     const target = settings.baselineHours * (1 - settings.targetReductionPct / 100)
@@ -79,7 +85,7 @@ export default function Dashboard() {
       .filter((r) => r.value > 0)
       .sort((a, b) => b.value - a.value)
 
-    // per BU — always all four, so snacking and organised can be compared
+    // per BU — always every BU, so snacking and organised can be compared
     const all4 = tickets.filter((t) => parseISO(t.createdAt) >= weekStart(WEEKS - 4))
     const allFirst = tickets.filter((t) => parseISO(t.createdAt) < weekStart(4))
     const perBU = BUS.map((b) => {
@@ -122,6 +128,8 @@ export default function Dashboard() {
 
     return {
       labels,
+      heroOnSnacking,
+      heroQuotes,
       hours,
       recentHours,
       reduction,
@@ -148,25 +156,14 @@ export default function Dashboard() {
     const t = g.last
     const closest = specs.find((s) => s.id === t.closestSpecId)
     const avgDims = Object.fromEntries(PACK_BY_ID[t.draft.packType].dims.map((x) => [x.key, Math.round(g.tickets.reduce((a, k) => a + k.draft.dims[x.key], 0) / g.tickets.length)]))
-    const unit = g.avgUnit || (closest ? closest.bands[0].price * 1.1 : 1)
-    setNewSpec({
-      id: '',
-      code: nextCode(specs, t.draft.packType),
-      name: t.draft.product.replace(/^(Al Rifai|Kottouf)\s+/i, ''),
-      packType: t.draft.packType,
-      bus: g.bus,
-      dims: avgDims,
-      opts: { ...t.draft.opts },
-      colours: Math.max(t.draft.colours, closest?.colours ?? 0),
-      supplierId: closest?.supplierId ?? 'A',
-      productionWeeks: closest?.productionWeeks ?? 4,
-      bands: closest ? closest.bands.map((b, i) => ({ min: b.min, price: +(unit * (1 - i * 0.09)).toFixed(3) })) : [{ min: 10000, price: unit }],
-      tooling: closest?.tooling ?? {},
-      gsm: closest?.gsm,
-      validUntil: closest?.validUntil ?? '2027-03-31',
-      sample: false,
-      addedFrom: t.id,
-    })
+    const supplierId = closest?.supplierId ?? suppliers[0]?.id ?? ''
+    const sup = suppliers.find((x) => x.id === supplierId)
+    const leadWeeks = closest ? leadFor(closest, sup, t.draft.artwork, settings).weeks : 4
+    // price it like a quote added to the menu: the closest rate card, scaled so this request costs what was quoted
+    const draft = { ...t, draft: { ...t.draft, dims: avgDims } }
+    const unit = g.avgUnit || (closest ? priceFor(closest, t.draft.qty, t.draft.artwork, t.draft.colours, avgDims).unit * 1.1 : 1)
+    const spec = specFromQuote(draft, { unit, leadWeeks, supplierId }, { code: nextCode(specs, t.draft.packType), name: t.draft.product.replace(/^(Al Rifai|Kottouf)\s+/i, '') }, { specs, suppliers, settings })
+    setNewSpec({ ...spec, id: '', bus: g.bus, productionWeeks: closest?.productionWeeks ?? spec.productionWeeks })
   }
 
   return (
@@ -174,7 +171,7 @@ export default function Dashboard() {
       <PageHeader
         eyebrow="Overview · last 10 weeks"
         title="Dashboard"
-        desc="Volume, urgency, cycle time and self-service across the four business units, measured against the target in the brief."
+        desc={`Volume, urgency, cycle time and self-service across ${BUS.length === 1 ? 'your business unit' : `all ${BUS.length} business units`}, measured against the target in the brief.`}
         actions={
           <Segmented<Seg>
             value={seg}
@@ -183,7 +180,7 @@ export default function Dashboard() {
             options={[
               { value: 'snacking', label: 'Snacking BUs' },
               { value: 'organised', label: 'Organised BUs' },
-              { value: 'all', label: 'All four' },
+              { value: 'all', label: 'All BUs' },
             ]}
           />
         }
@@ -191,14 +188,14 @@ export default function Dashboard() {
 
       <section className="hero card">
         <div className="hero__text">
-          <div className="eyebrow">Procurement time spent quoting</div>
+          <div className="eyebrow">Procurement time spent quoting · {d.heroOnSnacking ? 'snacking business units' : 'all business units'}</div>
           <motion.div className="hero__fig" key={d.reduction} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
             {d.reduction >= 0 ? '−' : '+'}
             {Math.abs(d.reduction)}%
           </motion.div>
           <p className="hero__sentence">
-            <b>{d.recentHours.toFixed(1)} h a week</b> over the last fortnight, against <b>{settings.baselineHours} h</b> before Keyline.{' '}
-            {seg === 'snacking' ? 'That time now goes to strategic sourcing.' : ''}
+            <b>{d.recentHours.toFixed(1)} h a week</b> over the last fortnight{d.heroOnSnacking ? ' for the snacking BUs' : ''}, against <b>{settings.baselineHours} h</b> before Keyline. That time now goes to strategic sourcing.
+            {seg !== 'snacking' && d.heroOnSnacking ? ' The charts below follow your filter.' : ''}
           </p>
           <div className={`hero__target ${onTrack ? 'is-ok' : ''}`}>
             <div className="hero__meter">
@@ -212,7 +209,7 @@ export default function Dashboard() {
         </div>
         <div className="hero__chart">
           <div className="hero__charthead">
-            <span className="card__title">Quoting hours per week</span>
+            <span className="card__title">Quoting hours per week{d.heroOnSnacking ? ' · snacking BUs' : ''}</span>
             <span className="hero__cap">{settings.minutesPerQuote} min per manual quote</span>
           </div>
           <WeeklyColumns
@@ -233,7 +230,7 @@ export default function Dashboard() {
                 </div>
                 <div className="tip__row">
                   <span>Manual quotes</span>
-                  <b className="mono">{d.outcome[2][i]}</b>
+                  <b className="mono">{d.heroQuotes[i]}</b>
                 </div>
               </>
             )}

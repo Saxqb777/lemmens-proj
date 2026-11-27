@@ -1,5 +1,5 @@
 import { format, formatDistanceToNowStrict, parseISO } from 'date-fns'
-import type { MatchStatus, TicketStatus, Urgency } from '../data/types'
+import type { AreaKey, MatchStatus, TicketStatus, Urgency } from '../data/types'
 
 export const STATUS_LABEL: Record<TicketStatus, string> = {
   priced: 'Priced',
@@ -41,3 +41,15 @@ export const fmtDate = (iso: string) => format(parseISO(iso), 'd MMM yyyy')
 export const fmtDay = (iso: string) => format(parseISO(iso), 'd MMM')
 export const fmtDateTime = (iso: string) => format(parseISO(iso), "d MMM, HH:mm")
 export const ago = (iso: string) => formatDistanceToNowStrict(parseISO(iso), { addSuffix: true })
+
+export const AREA_LABEL: Record<AreaKey, string> = {
+  bus: 'Business units',
+  suppliers: 'Suppliers',
+  options: 'Materials & options',
+  specs: 'Spec menu',
+  rates: 'Rate cards',
+  rules: 'Matching rules',
+  urgency: 'Lead time & urgency',
+  service: 'Procurement service',
+  targets: 'Targets',
+}

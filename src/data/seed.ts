@@ -1,7 +1,7 @@
-import { addDays, addHours, addMinutes, addSeconds, formatISO, startOfDay, subDays } from 'date-fns'
+import { addBusinessDays, addDays, addHours, addMinutes, addSeconds, formatISO, startOfDay, subDays } from 'date-fns'
 import { BUS, LEAD_NAME, PACK_BY_ID } from './catalog'
 import type { BU, BUId, RequestDraft, Settings, Spec, Supplier, Ticket, TicketEvent } from './types'
-import { applyFixes, dimsLabel, leadFor, matchRequest, priceFor, urgencyFor } from '../lib/engine'
+import { applyFixes, dimsLabel, fitLead, leadFor, matchRequest, priceFor, urgencyFor } from '../lib/engine'
 
 function mulberry32(a: number) {
   return function () {
@@ -196,6 +196,7 @@ export function seedTickets(specs: Spec[], suppliers: Supplier[], st: Settings, 
       status: 'priced',
       urgency: urgencyFor(draft.needBy, lead.earliest, st),
       earliest: isoDate(lead.earliest),
+      leadParts: lead.parts,
       events,
     }
     const age = (+now - +r.at) / 864e5
@@ -203,7 +204,7 @@ export function seedTickets(specs: Spec[], suppliers: Supplier[], st: Settings, 
       const p = priceFor(ref, draft.qty, draft.artwork, draft.colours, draft.dims)
       const pricedAt = addSeconds(r.at, outcome === 'switched' ? 24 : 2)
       t.pricedAt = iso(pricedAt)
-      t.quote = { unit: p.unit, total: p.total, tooling: p.tooling, leadWeeks: lead.weeks, supplierId: ref.supplierId, at: iso(pricedAt), by: 'rate card' }
+      t.quote = { unit: p.unit, total: p.total, tooling: p.tooling, leadWeeks: lead.weeks, leadParts: lead.parts, supplierId: ref.supplierId, at: iso(pricedAt), by: 'rate card' }
       events.push({ at: iso(pricedAt), kind: 'priced', text: `Priced from rate card ${ref.code}`, by: 'Keyline' })
     } else {
       events.push({
@@ -213,6 +214,7 @@ export function seedTickets(specs: Spec[], suppliers: Supplier[], st: Settings, 
         by: 'Keyline',
       })
       t.status = 'review'
+      t.dueAt = iso(addBusinessDays(r.at, st.slaDays))
       const delay = r.week >= WEEKS - 1 ? between(3.5, 8) : snacking ? (r.week < 4 ? between(2.5, 7) : between(1, 3.2)) : between(0.6, 1.8)
       const qAt = addHours(r.at, delay * 24)
       if (qAt < now && age > 1.2) {
@@ -224,6 +226,7 @@ export function seedTickets(specs: Spec[], suppliers: Supplier[], st: Settings, 
           total: unit * draft.qty + p.tooling,
           tooling: p.tooling,
           leadWeeks: lead.weeks + 0.5,
+          leadParts: fitLead(lead.parts, lead.weeks + 0.5),
           supplierId: ref.supplierId,
           at: iso(qAt),
           by: 'procurement',

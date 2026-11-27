@@ -4,6 +4,8 @@ import { DEFAULT_OPTIONS, PACK_BY_ID, PACK_TYPES } from '../../data/catalog'
 import type { BUId, PackTypeId, Spec } from '../../data/types'
 import { fmtAED, fmtInt, fmtWeeks, leadFor, priceFor } from '../../lib/engine'
 import { fmtDate } from '../../lib/labels'
+import { LIMITS } from '../../lib/rules'
+import { bandsProblem, codeProblem, nextCode, uniqueSpecId } from '../../lib/specs'
 import { usePackType, useStore } from '../../store/store'
 import { Mat } from '../dieline/Mat'
 import { fmtUnitPrice, InkSwatches } from '../request/Rulers'
@@ -24,6 +26,8 @@ export function SpecEditor({ spec, isNew, onDone, admin }: { spec: Spec; isNew?:
   const canEdit = role.kind === 'lead' || !!admin
   const [s, setS] = useState<Spec>(() => ({ ...spec, dims: { ...spec.dims }, opts: { ...spec.opts }, bands: spec.bands.map((b) => ({ ...b })), bus: [...spec.bus] }))
   const [editing, setEditing] = useState(!!isNew)
+  // a new spec's code follows its pack type until someone types their own
+  const [autoCode, setAutoCode] = useState(!!isNew && spec.code === nextCode(specs, spec.packType))
   const pt = usePackType(s.packType)
   const sup = suppliers.find((x) => x.id === s.supplierId)
   const lead = leadFor(s, sup, 'repeat', settings)
@@ -40,17 +44,33 @@ export function SpecEditor({ spec, isNew, onDone, admin }: { spec: Spec; isNew?:
       opts: Object.fromEntries(p.options.map((o) => [o.key, (lists[o.key] ?? o.options)[0]])),
       colours: Math.min(4, p.maxColours),
       gsm: t === 'flowwrap' ? 38 : undefined,
+      code: autoCode ? nextCode(specs, t) : x.code,
     }))
   }
 
+  const code = s.code.trim().toUpperCase()
+  const P = LIMITS.productionWeeks
+  const G = LIMITS.gsm
+  const problems = {
+    code: codeProblem(code, specs, isNew ? undefined : spec.id),
+    name: s.name.trim() ? null : 'Give the spec a name.',
+    bands: bandsProblem(s.bands),
+    prod: s.productionWeeks >= P.min && s.productionWeeks <= P.max ? null : `Production time must be ${P.min} to ${P.max} weeks.`,
+    gsm: s.packType !== 'flowwrap' || (s.gsm !== undefined && s.gsm >= G.min && s.gsm <= G.max) ? null : `Film weight must be ${G.min} to ${G.max} g/m².`,
+    bus: s.bus.length ? null : 'Pick at least one business unit.',
+    supplier: suppliers.some((x) => x.id === s.supplierId) ? null : 'Pick a supplier.',
+  }
+  const errors = Object.values(problems).filter((x): x is string => !!x)
+
   const save = () => {
-    const clean = { ...s, code: s.code.trim().toUpperCase(), id: isNew ? s.code.trim().toUpperCase() : s.id, sample: false }
-    if (isNew && specs.some((x) => x.code === clean.code)) {
-      toast(`${clean.code} already exists — pick another code`, 'info')
+    if (errors.length) return
+    const clean = { ...s, code, name: s.name.trim(), id: isNew ? uniqueSpecId(specs, code) : s.id, sample: false }
+    const next = isNew ? [...specs, clean] : specs.map((x) => (x.id === spec.id ? clean : x))
+    const why = applyConfig({ specs: next }, ['specs', 'rates'], 'app', isNew ? `Added ${clean.code} · ${clean.name}` : `Edited ${clean.code} · ${clean.name}`)
+    if (why) {
+      toast(why, 'info')
       return
     }
-    const next = isNew ? [...specs, clean] : specs.map((x) => (x.id === spec.id ? clean : x))
-    applyConfig({ specs: next }, ['specs', 'rates'], 'app', isNew ? `Added ${clean.code} · ${clean.name}` : `Edited ${clean.code} · ${clean.name}`)
     toast(isNew ? `${clean.code} added to the spec menu` : `${clean.code} updated`)
     onDone()
   }
@@ -85,12 +105,22 @@ export function SpecEditor({ spec, isNew, onDone, admin }: { spec: Spec; isNew?:
             </Eyebrow>
             {ed ? (
               <div className="se__namerow">
-                <input className="input se__code mono" value={s.code} onChange={(e) => setS({ ...s, code: e.target.value })} aria-label="Spec code" />
-                <input className="input se__name" value={s.name} onChange={(e) => setS({ ...s, name: e.target.value })} aria-label="Spec name" />
+                <input
+                  className={`input se__code mono ${problems.code ? 'is-err' : ''}`}
+                  value={s.code}
+                  onChange={(e) => {
+                    setAutoCode(false)
+                    setS({ ...s, code: e.target.value.toUpperCase() })
+                  }}
+                  aria-label="Spec code"
+                  aria-invalid={!!problems.code}
+                />
+                <input className={`input se__name ${problems.name ? 'is-err' : ''}`} value={s.name} onChange={(e) => setS({ ...s, name: e.target.value })} aria-label="Spec name" placeholder="Name, e.g. Pouch · 250 g nuts" />
               </div>
             ) : (
               <h2 className="se__title">{s.name}</h2>
             )}
+            {ed && (problems.code || problems.name) && <p className="se__err">{problems.code ?? problems.name}</p>}
           </div>
           {spec.sample && !ed && <SampleTag />}
         </div>
@@ -169,6 +199,7 @@ export function SpecEditor({ spec, isNew, onDone, admin }: { spec: Spec; isNew?:
               })}
             </tbody>
           </table>
+          {ed && problems.bands && <p className="se__err">{problems.bands}</p>}
           <p className="se__fine">
             Rate card valid to {fmtDate(s.validUntil)}. New artwork adds tooling:{' '}
             {[s.tooling.flat && `AED ${fmtAED(s.tooling.flat)} one-off`, s.tooling.perColour && `AED ${fmtAED(s.tooling.perColour)} per colour`].filter(Boolean).join(' + ') || 'none'}.
@@ -189,7 +220,25 @@ export function SpecEditor({ spec, isNew, onDone, admin }: { spec: Spec; isNew?:
                   ))}
                 </select>
               </label>
-              <NumberField label="Production (weeks)" value={s.productionWeeks} onChange={(v) => setS({ ...s, productionWeeks: v })} min={1} max={20} />
+              <NumberField
+                label="Production (weeks)"
+                value={s.productionWeeks}
+                onChange={(v) => setS({ ...s, productionWeeks: v })}
+                min={P.min}
+                max={P.max}
+                step={P.step}
+                hint={problems.prod ? <span className="tone-urgent">{problems.prod}</span> : `${P.min}–${P.max} weeks`}
+              />
+              {s.packType === 'flowwrap' && (
+                <NumberField
+                  label="Film weight (g/m²)"
+                  value={s.gsm ?? 38}
+                  onChange={(v) => setS({ ...s, gsm: v })}
+                  min={G.min}
+                  max={G.max}
+                  hint={problems.gsm ? <span className="tone-urgent">{problems.gsm}</span> : 'Turns the price per kg into a price per pack.'}
+                />
+              )}
             </div>
           ) : (
             <dl className="se__kv">
@@ -291,19 +340,19 @@ export function SpecEditor({ spec, isNew, onDone, admin }: { spec: Spec; isNew?:
                 variant="ghost"
                 icon="trash"
                 onClick={() => {
-                  applyConfig({ specs: specs.filter((x) => x.id !== spec.id) }, ['specs', 'rates'], 'app', `Removed ${spec.code} · ${spec.name}`)
-                  toast(`${spec.code} removed from the menu`, 'info')
-                  onDone()
+                    const why = applyConfig({ specs: specs.filter((x) => x.id !== spec.id) }, ['specs', 'rates'], 'app', `Removed ${spec.code} · ${spec.name}`)
+                  toast(why ?? `${spec.code} removed from the menu`, 'info')
+                  if (!why) onDone()
                 }}
               >
                 Remove from menu
               </Button>
             )}
-            <span style={{ flex: 1 }} />
+            <span className="se__footmsg">{errors.length > 0 && `${errors[0]}${errors.length > 1 ? ` (+${errors.length - 1} more)` : ''}`}</span>
             <Button variant="ghost" onClick={() => (isNew ? onDone() : setEditing(false))}>
               Cancel
             </Button>
-            <Button variant="primary" icon="check" onClick={save} disabled={!s.code.trim() || !s.name.trim() || s.bus.length === 0}>
+            <Button variant="primary" icon="check" onClick={save} disabled={errors.length > 0} title={errors[0]}>
               {isNew ? 'Add to menu' : 'Save changes'}
             </Button>
           </div>

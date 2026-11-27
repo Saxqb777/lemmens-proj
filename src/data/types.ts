@@ -118,11 +118,20 @@ export interface MatchResult {
 
 export type Urgency = 'urgent' | 'tight' | 'planned'
 
+/** one step of a lead time: artwork, production, freight */
+export interface LeadPart {
+  label: string
+  weeks: number
+  tone: 'art' | 'make' | 'ship'
+}
+
 export interface Quote {
   unit: number
   total: number
   tooling: number
   leadWeeks: number
+  /** how leadWeeks breaks down, fixed when the quote is made so later config changes don't move it */
+  leadParts?: LeadPart[]
   supplierId: string
   at: string
   by: 'rate card' | 'procurement'
@@ -162,6 +171,10 @@ export interface Ticket {
   orderedAt?: string
   urgency: Urgency
   earliest: string
+  /** lead time estimate when the request was made */
+  leadParts?: LeadPart[]
+  /** when procurement's quote is due (set when the request is routed) */
+  dueAt?: string
   events: TicketEvent[]
 }
 

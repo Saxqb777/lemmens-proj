@@ -36,7 +36,7 @@ export const STEPS: TourStep[] = [
     id: 'welcome',
     page: 'request',
     title: 'Welcome to Keyline',
-    body: 'One front door for packaging requests from all four business units. Standard packs are priced instantly. Only the unusual ones reach procurement. This tour clicks through the app for you, so just press Next.',
+    body: 'One front door for packaging requests from every business unit. Standard packs are priced instantly. Only the unusual ones reach procurement. This tour clicks through the app for you, so just press Next.',
     go: onRequest,
   },
   {

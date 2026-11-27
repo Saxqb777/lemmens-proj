@@ -1,4 +1,4 @@
-import { addBusinessDays, differenceInCalendarDays, parseISO, startOfDay } from 'date-fns'
+import { differenceInCalendarDays, parseISO, startOfDay } from 'date-fns'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -9,8 +9,9 @@ import { Icon, RegMark } from '../components/ui/Icon'
 import { Avatar, Button, Chip, PageHeader } from '../components/ui/ui'
 import { PACK_BY_ID } from '../data/catalog'
 import type { Ticket } from '../data/types'
-import { nextCode } from '../lib/specs'
-import { dimsLabel, fmtAED, fmtInt, leadFor, priceFor } from '../lib/engine'
+import { compareIntegrity } from '../lib/integrity'
+import { codeProblem, nextCode, specFromQuote } from '../lib/specs'
+import { dimsLabel, dueOf, fmtAED, fmtInt, leadFor, priceFor } from '../lib/engine'
 import { ago, fmtDay, URGENCY_LABEL } from '../lib/labels'
 import { useBUMap, useStore } from '../store/store'
 import './queue.css'
@@ -26,7 +27,7 @@ export default function Queue() {
     () =>
       tickets
         .filter((t) => t.status === 'review')
-        .map((t) => ({ t, due: addBusinessDays(parseISO(t.createdAt), settings.slaDays) }))
+        .map((t) => ({ t, due: dueOf(t, settings.slaDays) }))
         .sort((a, b) => +a.due - +b.due),
     [tickets, settings.slaDays],
   )
@@ -161,6 +162,8 @@ function QuoteDetail({ t, next }: { t: Ticket; next?: string }) {
   const specs = useStore((s) => s.specs)
   const suppliers = useStore((s) => s.suppliers)
   const settings = useStore((s) => s.settings)
+  const bus = useStore((s) => s.bus)
+  const packOptions = useStore((s) => s.packOptions)
   const sendQuote = useStore((s) => s.sendQuote)
   const toast = useStore((s) => s.toast)
   const closest = specs.find((s) => s.id === t.closestSpecId)
@@ -183,8 +186,24 @@ function QuoteDetail({ t, next }: { t: Ticket; next?: string }) {
   const bu = BU_BY_ID[t.draft.bu]
   const delta = base ? Math.round((unit / base.unit - 1) * 100) : 0
 
+  // the spec that "Add to the spec menu" would create, checked like any other change
+  const menuError = useMemo(() => {
+    if (!addMenu) return null
+    const bad = codeProblem(code, specs) ?? (name.trim() ? null : 'Give the new spec a name.')
+    if (bad) return bad
+    const spec = specFromQuote(t, { unit, leadWeeks, supplierId }, { code, name }, { specs, suppliers, settings })
+    const cfg = { bus, suppliers, packOptions, specs, settings }
+    const added = compareIntegrity({ cfg, tickets: [] }, { cfg: { ...cfg, specs: [...specs, spec] }, tickets: [] }).added
+    return added.length ? `Can't add ${spec.code} to the menu: ${added[0].text}` : null
+  }, [addMenu, code, name, t, unit, leadWeeks, supplierId, specs, suppliers, settings, bus, packOptions])
+
   const send = () => {
-    sendQuote(t.id, { unit, tooling, leadWeeks, supplierId, note: note || undefined }, addMenu ? { code, name } : undefined)
+    if (menuError) return
+    const why = sendQuote(t.id, { unit, tooling, leadWeeks, supplierId, note: note || undefined }, addMenu ? { code, name } : undefined)
+    if (why) {
+      toast(why, 'info')
+      return
+    }
     toast(addMenu ? `Quote sent to ${t.requester} · ${code} added to the spec menu` : `Quote sent to ${t.requester} · ${t.id}`)
     if (next && next !== t.id) nav(`/queue/${next}`, { replace: true })
     else nav('/queue', { replace: true })
@@ -309,14 +328,15 @@ function QuoteDetail({ t, next }: { t: Ticket; next?: string }) {
         <AnimatePresence>
           {addMenu && (
             <motion.div className="qform__grid qform__grid--2" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
-              <label className="field">
+              <label className={`field ${menuError && codeProblem(code, specs) ? 'field--err' : ''}`}>
                 <span className="field__label">Spec code</span>
-                <input className="input field__input mono" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
+                <input className="input field__input mono" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} aria-invalid={!!codeProblem(code, specs)} />
               </label>
-              <label className="field">
+              <label className={`field ${addMenu && !name.trim() ? 'field--err' : ''}`}>
                 <span className="field__label">Name</span>
                 <input className="input field__input" value={name} onChange={(e) => setName(e.target.value)} />
               </label>
+              {menuError && <p className="field__err qform__err">{menuError}</p>}
             </motion.div>
           )}
         </AnimatePresence>
@@ -326,7 +346,8 @@ function QuoteDetail({ t, next }: { t: Ticket; next?: string }) {
             <span>Total to requester</span>
             <b className="mono">AED {fmtAED(total)}</b>
           </div>
-          <Button variant="primary" size="lg" iconRight="arrow" onClick={send} disabled={!unit || unit <= 0}>
+          {menuError && <span className="qform__block">Fix the spec details above to send</span>}
+          <Button variant="primary" size="lg" iconRight="arrow" onClick={send} disabled={!unit || unit <= 0 || !!menuError} title={menuError ?? undefined}>
             Send quote
           </Button>
         </div>

@@ -4,10 +4,18 @@
  * - import: read a workbook, validate every row against the live configuration, and plan the change
  * The workbook is the migration package: the same file configures the live system.
  */
+import { format } from 'date-fns'
 import type { Cell, Workbook, Worksheet } from 'exceljs'
 import { BU_COLORS, ERPS, ORIGINS, PACK_BY_ID, PACK_TYPES } from '../data/catalog'
-import type { AreaKey, BU, PackOptions, PackTypeId, Settings, Spec, Supplier } from '../data/types'
+import type { AreaKey, BU, PackOptions, PackTypeId, Spec, Supplier, Ticket } from '../data/types'
 import type { ConfigData } from '../store/store'
+import { compareIntegrity } from './integrity'
+import { AREA_LABEL } from './labels'
+import { LIMITS, RULES, ruleError } from './rules'
+import { uniqueSpecId } from './specs'
+
+export { AREA_LABEL, RULES }
+export type { RuleDef } from './rules'
 
 const loadExcel = async () => (await import('exceljs')).default
 
@@ -144,36 +152,19 @@ const COLS: Record<SheetKey, Col[]> = {
   ],
 }
 
-export interface RuleDef {
-  key: keyof Settings
-  area: AreaKey
-  label: string
-  unit: string
-  min?: number
-  max?: number
-  date?: boolean
-  meaning: string
-}
-export const RULES: RuleDef[] = [
-  { key: 'tolMm', area: 'rules', label: 'Exact match tolerance', unit: 'mm', min: 0, max: 20, meaning: 'A size within this many mm of a standard counts as the standard.' },
-  { key: 'nearPct', area: 'rules', label: 'Close-to-standard range', unit: '%', min: 1, max: 50, meaning: 'Within this % of a standard, the requester is offered a switch.' },
-  { key: 'maxOptionDiffs', area: 'rules', label: 'Option differences allowed for a switch', unit: 'count', min: 0, max: 4, meaning: 'How many materials or options may differ and still offer a switch.' },
-  { key: 'newArtworkWeeks', area: 'urgency', label: 'New artwork adds', unit: 'weeks', min: 0, max: 8, meaning: 'Extra time for proofs and tooling when the artwork is new.' },
-  { key: 'tightBufferDays', area: 'urgency', label: 'Tight if buffer is under', unit: 'days', min: 0, max: 60, meaning: 'Spare days after earliest delivery below which a request is Tight.' },
-  { key: 'slaDays', area: 'service', label: 'Quote response time', unit: 'working days', min: 1, max: 15, meaning: 'How fast procurement promises to quote off-menu requests.' },
-  { key: 'minutesPerQuote', area: 'service', label: 'Time per manual quote', unit: 'minutes', min: 5, max: 480, meaning: 'Used to measure procurement time spent quoting.' },
-  { key: 'baselineHours', area: 'service', label: 'Quoting time before Keyline', unit: 'hours per week', min: 1, max: 80, meaning: 'The starting point the dashboard compares against.' },
-  { key: 'targetReductionPct', area: 'targets', label: 'Target reduction in quoting time', unit: '%', min: 1, max: 95, meaning: 'The [X]% in the objective.' },
-  { key: 'targetDate', area: 'targets', label: 'Target date', unit: 'date', date: true, meaning: 'The [date] in the objective.' },
-]
-
 /* ── helpers ─────────────────────────────────────────── */
 const norm = (s: unknown) =>
   String(s ?? '')
     .toLowerCase()
     .replace(/\*/g, '')
     .replace(/[^a-z0-9%²]+/g, '')
-const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+/** Excel dates are calendar days, so they are written and read in UTC: the day never shifts with the time zone */
+const isoDate = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
+const utcDate = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d))
+}
+const todayISO = () => format(new Date(), 'yyyy-MM-dd')
 
 function lev(a: string, b: string) {
   const m = a.length, n = b.length
@@ -348,7 +339,7 @@ export async function buildWorkbook(cfg: ConfigData, areas: AreaKey[] | 'all'): 
       }
     if (k === 'rates')
       for (const s of cfg.specs) {
-        const row: Record<string, unknown> = { code: s.code, per: s.packType === 'flowwrap' ? 'kg' : 'unit', tflat: s.tooling.flat ?? null, tcol: s.tooling.perColour ?? null, valid: new Date(s.validUntil + 'T00:00:00') }
+        const row: Record<string, unknown> = { code: s.code, per: s.packType === 'flowwrap' ? 'kg' : 'unit', tflat: s.tooling.flat ?? null, tcol: s.tooling.perColour ?? null, valid: s.validUntil ? utcDate(s.validUntil) : null }
         s.bands.slice(0, 4).forEach((b, i) => {
           row[`b${i + 1}from`] = b.min
           row[`b${i + 1}price`] = b.price
@@ -356,7 +347,7 @@ export async function buildWorkbook(cfg: ConfigData, areas: AreaKey[] | 'all'): 
         rows.push(row)
       }
     if (k === 'rules')
-      for (const d of RULES) rows.push({ setting: d.label, value: d.date ? new Date(String(cfg.settings[d.key]) + 'T00:00:00') : cfg.settings[d.key], unit: d.unit, meaning: d.meaning })
+      for (const d of RULES) rows.push({ setting: d.label, value: d.date ? utcDate(String(cfg.settings[d.key])) : cfg.settings[d.key], unit: d.unit, meaning: d.meaning })
     rows.forEach((row) => ws.addRow(row))
     if (k === 'rules') ws.getColumn(2).numFmt = '0.##'
     addValidation(ws, cols, lists, k === 'rules' ? 1 : 400)
@@ -395,7 +386,10 @@ interface RawRow {
 export interface RawBook {
   fileName: string
   sheets: Partial<Record<SheetKey, RawRow[]>>
-  missingColumns: { sheet: string; column: string }[]
+  /** the column keys each sheet actually has: a column that isn't there is left alone, never cleared */
+  columns: Partial<Record<SheetKey, string[]>>
+  missingColumns: { sheet: SheetKey; column: string }[]
+  unknownColumns: { sheet: SheetKey; column: string; duplicate?: boolean }[]
   ignored: string[]
 }
 
@@ -418,7 +412,7 @@ export async function readWorkbook(file: File): Promise<RawBook> {
   const ExcelJS = await loadExcel()
   const wb = new ExcelJS.Workbook()
   await wb.xlsx.load(await file.arrayBuffer())
-  const out: RawBook = { fileName: file.name, sheets: {}, missingColumns: [], ignored: [] }
+  const out: RawBook = { fileName: file.name, sheets: {}, columns: {}, missingColumns: [], unknownColumns: [], ignored: [] }
   wb.eachSheet((ws) => {
     const key = (Object.keys(SHEET_NAME) as SheetKey[]).find((k) => norm(SHEET_NAME[k]) === norm(ws.name))
     if (!key) {
@@ -429,11 +423,16 @@ export async function readWorkbook(file: File): Promise<RawBook> {
     const header = ws.getRow(1)
     const map = new Map<number, string>()
     header.eachCell((c, i) => {
-      const h = norm(cellValue(c))
+      const text = String(cellValue(c) ?? '').replace(/\s*\*\s*$/, '').trim()
+      if (!text) return
+      const h = norm(text)
       const col = cols.find((x) => norm(x.header) === h || norm(x.key) === h || x.aliases?.some((a) => norm(a) === h))
-      if (col) map.set(i, col.key)
+      if (!col) out.unknownColumns.push({ sheet: key, column: text })
+      else if ([...map.values()].includes(col.key)) out.unknownColumns.push({ sheet: key, column: text, duplicate: true })
+      else map.set(i, col.key)
     })
-    for (const c of cols) if (c.required && ![...map.values()].includes(c.key)) out.missingColumns.push({ sheet: ws.name, column: c.header })
+    out.columns[key] = [...map.values()]
+    for (const c of cols) if (c.required && ![...map.values()].includes(c.key)) out.missingColumns.push({ sheet: key, column: c.header })
     const rows: RawRow[] = []
     ws.eachRow((row, n) => {
       if (n === 1) return
@@ -478,36 +477,77 @@ export interface ImportPlan {
 }
 
 const str = (v: CellV) => (v === null || v === undefined ? '' : v instanceof Date ? isoDate(v) : String(v).trim())
-const num = (v: CellV): number | null => {
+
+/** a number from a cell: "0,55" is a decimal comma, "10,000" a thousands separator */
+export const num = (v: CellV): number | null => {
   if (v === null || v === undefined || v === '') return null
   if (typeof v === 'number') return v
-  const n = Number(String(v).replace(/[, ]/g, '').replace(/aed/i, ''))
+  if (v instanceof Date) return NaN
+  let t = String(v).trim().replace(/aed/gi, '').replace(/\s+/g, '')
+  if (/^-?\d+,\d{1,2}$/.test(t)) t = t.replace(',', '.')
+  else t = t.replace(/,/g, '')
+  if (!t) return NaN
+  const n = Number(t)
   return Number.isFinite(n) ? n : NaN
 }
-const date = (v: CellV): string | null => {
-  if (v === null) return null
-  if (v instanceof Date) return isoDate(v)
-  if (typeof v === 'number') return isoDate(new Date(Math.round((v - 25569) * 864e5)))
-  const s = String(v).trim()
-  const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/) ?? s.match(/^(\d{1,2})[/.](\d{1,2})[/.](\d{4})/)
-  if (!m) return null
-  const [y, mo, d] = m[1].length === 4 ? [m[1], m[2], m[3]] : [m[3], m[2], m[1]]
-  const dt = new Date(+y, +mo - 1, +d)
-  return Number.isNaN(+dt) ? null : isoDate(dt)
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const realDay = (y: number, m: number, d: number) => {
+  if (y < 1900 || y > 9999 || m < 1 || m > 12 || d < 1) return false
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  return dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
 }
+const ymd = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+
+/**
+ * A calendar date from a cell. Real Excel dates and YYYY-MM-DD text are read as they are.
+ * Day/month text is only accepted when it can't be misread (31/12/2027 or 12/31/2027); 05/06/2027 is refused.
+ */
+export function parseDate(v: CellV): { iso?: string; error?: string } {
+  if (v === null || v === undefined || v === '') return {}
+  // Keyline writes dates at UTC midnight; rounding to the nearest UTC day also reads files saved at local midnight anywhere
+  if (v instanceof Date) return Number.isNaN(+v) ? { error: "isn't a date. Use YYYY-MM-DD." } : { iso: isoDate(new Date(Math.round(+v / 864e5) * 864e5)) }
+  if (typeof v === 'number') {
+    if (!(v > 0 && v < 2958466)) return { error: "isn't a date. Use YYYY-MM-DD." }
+    return { iso: isoDate(new Date(Math.round((v - 25569) * 864e5))) }
+  }
+  const s = String(v).trim()
+  let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T].*)?$/)
+  if (m) {
+    const [y, mo, d] = [+m[1], +m[2], +m[3]]
+    return realDay(y, mo, d) ? { iso: ymd(y, mo, d) } : { error: "isn't a real date (check the month and the day). Use YYYY-MM-DD." }
+  }
+  m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/)
+  if (m) {
+    const [a, b, y] = [+m[1], +m[2], +m[3]]
+    let day: number, month: number
+    if (a > 12 && b <= 12) [day, month] = [a, b]
+    else if (b > 12 && a <= 12) [day, month] = [b, a]
+    else if (a === b) [day, month] = [a, a]
+    else if (a > 12 && b > 12) return { error: "isn't a real date. Use YYYY-MM-DD." }
+    else return { error: `could be ${a} ${MONTHS[b - 1]} or ${b} ${MONTHS[a - 1]}. Write it as YYYY-MM-DD so it can't be misread.` }
+    return realDay(y, month, day) ? { iso: ymd(y, month, day) } : { error: "isn't a real date (check the month and the day). Use YYYY-MM-DD." }
+  }
+  return { error: "isn't a date. Use YYYY-MM-DD." }
+}
+
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'bu'
 const fmtBands = (s: Spec) => s.bands.map((b) => `${b.min.toLocaleString('en-US')} @ ${b.price}`).join(', ')
+const header = (k: SheetKey, key: string) => COLS[k].find((c) => c.key === key)?.header ?? key
+const AREA_SHEET: Record<AreaKey, SheetKey> = { bus: 'bus', suppliers: 'suppliers', options: 'options', specs: 'specs', rates: 'rates', rules: 'rules', urgency: 'rules', service: 'rules', targets: 'rules' }
 
 export function planImport(
   raw: RawBook,
   cur: ConfigData,
-  opts: { mode: 'merge' | 'replace'; only?: AreaKey[]; ticketsByBU: Record<string, number>; ticketsBySpec: Record<string, number> },
+  opts: { mode: 'merge' | 'replace'; only?: AreaKey[]; ticketsByBU: Record<string, number>; ticketsBySpec: Record<string, number>; tickets?: Ticket[] },
 ): ImportPlan {
   const issues: Issue[] = []
   const err = (sheet: SheetKey, row: number | undefined, column: string | undefined, message: string) => issues.push({ level: 'error', sheet: SHEET_NAME[sheet], row, column, message })
   const warn = (sheet: SheetKey, row: number | undefined, column: string | undefined, message: string) => issues.push({ level: 'warning', sheet: SHEET_NAME[sheet], row, column, message })
   const allowed = (k: SheetKey) => !opts.only || opts.only.some((a) => AREA_SHEETS[a].includes(k))
-  const sheets = (Object.keys(raw.sheets) as SheetKey[]).filter(allowed)
+  const present = (Object.keys(raw.sheets) as SheetKey[]).filter(allowed)
+  const has = (k: SheetKey, col: string) => !raw.columns?.[k] || raw.columns[k]!.includes(col)
+  const tickets = opts.tickets ?? []
   const next: ConfigData = {
     bus: cur.bus.map((b) => ({ ...b, requesters: [...b.requesters] })),
     suppliers: cur.suppliers.map((s) => ({ ...s })),
@@ -518,16 +558,35 @@ export function planImport(
   const changes: Record<AreaKey, AreaChange> = Object.fromEntries(
     (['bus', 'suppliers', 'options', 'specs', 'rates', 'rules', 'urgency', 'service', 'targets'] as AreaKey[]).map((a): [AreaKey, AreaChange] => [a, { area: a, added: [], updated: [], removed: [], unchanged: 0 }]),
   ) as unknown as Record<AreaKey, AreaChange>
-  for (const m of raw.missingColumns) {
-    const k = (Object.keys(SHEET_NAME) as SheetKey[]).find((x) => SHEET_NAME[x] === m.sheet)
-    if (k && allowed(k)) err(k, 1, m.column, `Required column "${m.column}" is missing. Download a fresh template to get the right headers.`)
+
+  /* the file as a whole: right sheets, right columns */
+  if (!present.length) {
+    if (opts.only) {
+      const a = opts.only[0]
+      const k = AREA_SHEETS[a][0]
+      err(k, undefined, undefined, `This file has no ${SHEET_NAME[k]} sheet. Download the ${AREA_LABEL[a]} template.`)
+    } else issues.push({ level: 'error', sheet: 'Workbook', message: "This file has no sheets Keyline recognises. Download the configuration workbook and fill that in." })
   }
+  const skipped = new Set<SheetKey>()
+  for (const k of present) {
+    const missing = raw.missingColumns.filter((m) => m.sheet === k).map((m) => m.column)
+    if (!missing.length) continue
+    skipped.add(k)
+    err(k, 1, missing.join(', '), `Required column${missing.length > 1 ? 's' : ''} ${missing.map((c) => `'${c}'`).join(', ')} ${missing.length > 1 ? 'are' : 'is'} missing, so nothing on this sheet was read. Download a fresh template to get the right headers.`)
+  }
+  for (const u of raw.unknownColumns ?? [])
+    if (allowed(u.sheet) && !skipped.has(u.sheet))
+      warn(u.sheet, 1, u.column, u.duplicate ? `Column '${u.column}' appears twice. Only the first one was read.` : `Column '${u.column}' isn't recognised and was ignored.`)
+  const sheets = present.filter((k) => !skipped.has(k))
+  const use = (k: SheetKey) => sheets.includes(k)
+  /** specs whose rows already carry an issue: the final cross-check doesn't repeat it */
+  const flagged = new Set<string>()
 
   /* business units */
-  if (raw.sheets.bus && allowed('bus')) {
+  if (use('bus')) {
     const seen = new Set<string>()
     const kept = new Set<string>()
-    for (const { row, v } of raw.sheets.bus) {
+    for (const { row, v } of raw.sheets.bus!) {
       const code = str(v.code).toUpperCase()
       const name = str(v.name)
       if (!code) {
@@ -550,13 +609,23 @@ export function planImport(
       const segment: BU['segment'] = mode.startsWith('inf') ? 'snacking' : 'organised'
       if (!mode) warn('bus', row, 'Requests today', 'Not filled in: treated as Structured.')
       else if (!mode.startsWith('inf') && !mode.startsWith('str')) err('bus', row, 'Requests today', `Use "Informal" or "Structured", not "${str(v.mode)}".`)
-      const requesters = str(v.requesters)
-        .split(/[,;\n]/)
-        .map((x) => x.trim())
-        .filter(Boolean)
-      if (!requesters.length) warn('bus', row, 'Requesters', `No requesters for ${name || code}. Nobody from this BU can be selected yet.`)
       const ex = next.bus.find((b) => b.short.toUpperCase() === code)
-      const data = { short: code, name, what: str(v.what), erp, plant: str(v.plant), segment, requesters }
+      const requesters = has('bus', 'requesters')
+        ? str(v.requesters)
+            .split(/[,;\n]/)
+            .map((x) => x.trim())
+            .filter(Boolean)
+        : ex?.requesters ?? []
+      if (has('bus', 'requesters') && !requesters.length) warn('bus', row, 'Requesters', `No requesters for ${name || code}. Nobody from this BU can be selected yet.`)
+      const data = {
+        short: code,
+        name,
+        what: has('bus', 'what') ? str(v.what) : ex?.what ?? '',
+        erp,
+        plant: has('bus', 'plant') ? str(v.plant) : ex?.plant ?? '',
+        segment,
+        requesters,
+      }
       if (ex) {
         kept.add(ex.id)
         const diff: string[] = []
@@ -591,10 +660,10 @@ export function planImport(
   }
 
   /* suppliers */
-  if (raw.sheets.suppliers && allowed('suppliers')) {
+  if (use('suppliers')) {
     const seen = new Set<string>()
     const kept = new Set<string>()
-    for (const { row, v } of raw.sheets.suppliers) {
+    for (const { row, v } of raw.sheets.suppliers!) {
       const code = str(v.code)
       if (!code) {
         err('suppliers', row, 'Supplier code', 'Supplier code is required.')
@@ -614,10 +683,13 @@ export function planImport(
       else if (ORIGIN_ALIASES[norm(origin)]) origin = ORIGIN_ALIASES[norm(origin)]
       else err('suppliers', row, 'Ships from', `"${origin}" isn't a known origin.${om.suggestion ? ` Did you mean "${om.suggestion}"?` : ` Use: ${ORIGINS.join(', ')}.`}`)
       const fw = num(v.freight)
+      const { min: fMin, max: fMax } = LIMITS.freightWeeks
       if (fw === null) err('suppliers', row, 'Freight (weeks)', 'Freight time is required (use 0.5 for local delivery).')
-      else if (Number.isNaN(fw) || fw < 0 || fw > 26) err('suppliers', row, 'Freight (weeks)', `"${str(v.freight)}" should be a number of weeks between 0 and 26.`)
+      else if (Number.isNaN(fw) || fw < fMin || fw > fMax) err('suppliers', row, 'Freight (weeks)', `"${str(v.freight)}" should be a number of weeks between ${fMin} and ${fMax}.`)
       const ex = next.suppliers.find((s) => s.id.toLowerCase() === code.toLowerCase())
-      const data = { name, kind: str(v.kind), origin, city: str(v.city), freightWeeks: fw ?? 0.5, route: str(v.route), sample: false }
+      const keep = (key: 'kind' | 'city' | 'route', col: string) => (has('suppliers', col) ? str(v[col]) : ex?.[key] ?? '')
+      const okFreight = fw !== null && !Number.isNaN(fw) && fw >= fMin && fw <= fMax
+      const data = { name, kind: keep('kind', 'kind'), origin, city: keep('city', 'city'), freightWeeks: okFreight ? fw : ex?.freightWeeks ?? 0.5, route: keep('route', 'route'), sample: false }
       if (ex) {
         kept.add(ex.id)
         const diff: string[] = []
@@ -639,15 +711,19 @@ export function planImport(
     if (opts.mode === 'replace')
       for (const s of [...next.suppliers])
         if (!kept.has(s.id)) {
-          next.suppliers = next.suppliers.filter((x) => x.id !== s.id)
-          changes.suppliers.removed.push(`${s.id} · ${s.name}`)
+          const n = tickets.filter((t) => t.quote?.supplierId === s.id).length
+          if (n) err('suppliers', undefined, undefined, `${s.id} · ${s.name} isn't in the file, but ${n} request${n > 1 ? 's were' : ' was'} quoted with it, so it can't be removed. Keep its row, or use Merge.`)
+          else {
+            next.suppliers = next.suppliers.filter((x) => x.id !== s.id)
+            changes.suppliers.removed.push(`${s.id} · ${s.name}`)
+          }
         }
   }
 
-  /* materials & options */
-  if (raw.sheets.options && allowed('options')) {
+  /* materials & options: Merge adds values, Replace makes each listed field exactly the file's list */
+  if (use('options')) {
     const lists = new Map<string, string[]>()
-    for (const { row, v } of raw.sheets.options) {
+    for (const { row, v } of raw.sheets.options!) {
       const type = typeOf(str(v.type))
       if (!type) {
         const s = matchList(str(v.type), PACK_TYPES.map((p) => p.name)).suggestion
@@ -673,21 +749,25 @@ export function planImport(
     lists.forEach((vals, k) => {
       const [type, key] = k.split('|') as [PackTypeId, string]
       const before = next.packOptions[type]?.[key] ?? []
-      const added = vals.filter((x) => !before.includes(x))
-      const removed = before.filter((x) => !vals.includes(x))
-      next.packOptions[type] = { ...next.packOptions[type], [key]: vals }
+      // keep the spelling already in use when only the capitals differ
+      const own = vals.map((x) => before.find((b) => b.toLowerCase() === x.toLowerCase()) ?? x)
+      const after = opts.mode === 'replace' ? own : [...before, ...own.filter((x) => !before.includes(x))]
+      const added = after.filter((x) => !before.includes(x))
+      const removed = before.filter((x) => !after.includes(x))
+      next.packOptions[type] = { ...next.packOptions[type], [key]: after }
       const label = `${PACK_BY_ID[type].name} · ${PACK_BY_ID[type].options.find((o) => o.key === key)?.label}`
-      if (added.length || removed.length) changes.options.updated.push({ key: label, changes: [...added.map((x) => `+ ${x}`), ...removed.map((x) => `− ${x}`)] })
-      else changes.options.unchanged++
+      changes.options.added.push(...added.map((x) => `${label}: ${x}`))
+      changes.options.removed.push(...removed.map((x) => `${label}: ${x}`))
+      if (!added.length && !removed.length) changes.options.unchanged++
     })
   }
 
   /* spec menu */
-  const rateCodes = new Set((raw.sheets.rates && allowed('rates') ? raw.sheets.rates : []).map((r) => str(r.v.code).toUpperCase()))
-  if (raw.sheets.specs && allowed('specs')) {
+  const rateCodes = new Set((use('rates') ? raw.sheets.rates! : []).map((r) => str(r.v.code).toUpperCase()))
+  if (use('specs')) {
     const seen = new Set<string>()
     const kept = new Set<string>()
-    for (const { row, v } of raw.sheets.specs) {
+    for (const { row, v } of raw.sheets.specs!) {
       const code = str(v.code).toUpperCase()
       if (!code) {
         err('specs', row, 'Spec code', 'Spec code is required.')
@@ -698,81 +778,132 @@ export function planImport(
         continue
       }
       seen.add(code)
+      const before = issues.length
       const name = str(v.name)
       if (!name) err('specs', row, 'Name', 'Name is required.')
       const type = typeOf(str(v.type))
       if (!type) {
         const s = matchList(str(v.type), PACK_TYPES.map((p) => p.name)).suggestion
         err('specs', row, 'Pack type', `"${str(v.type)}" isn't a pack type.${s ? ` Did you mean "${s}"?` : ` Use: ${PACK_TYPES.map((p) => p.name).join(', ')}.`}`)
+        flagged.add(code)
         continue
       }
       const pt = PACK_BY_ID[type]
+      const ex = next.specs.find((s) => s.code.toUpperCase() === code)
+      const sameType = !!ex && ex.packType === type
       const bus: string[] = []
       for (const tok of str(v.usedby).split(/[,;/]/).map((x) => x.trim()).filter(Boolean)) {
         const b = next.bus.find((x) => x.short.toLowerCase() === tok.toLowerCase() || x.name.toLowerCase() === tok.toLowerCase())
         if (b) bus.push(b.id)
-        else err('specs', row, 'Used by (BU codes)', `"${tok}" isn't a business unit. Use codes like ${next.bus.map((x) => x.short).join(', ')}.`)
+        else if (ex?.bus.includes(tok) && !cur.bus.some((x) => x.id === tok)) {
+          bus.push(tok)
+          warn('specs', row, 'Used by (BU codes)', `Already in your configuration: "${tok}" isn't a business unit any more. Change ${code}'s business units.`)
+        } else err('specs', row, 'Used by (BU codes)', `"${tok}" isn't a business unit. Use codes like ${next.bus.map((x) => x.short).join(', ')}.`)
       }
-      if (!str(v.usedby)) err('specs', row, 'Used by (BU codes)', 'Say which business units use this spec.')
+      if (!str(v.usedby)) {
+        if (ex && !ex.bus.length) warn('specs', row, 'Used by (BU codes)', `Already in your configuration: ${code} isn't used by any business unit. Add one.`)
+        else err('specs', row, 'Used by (BU codes)', 'Say which business units use this spec.')
+      }
       const dims: Record<string, number> = {}
       for (const d of pt.dims) {
         const col = DIM_COL[d.key]
+        const h = header('specs', col)
+        if (!has('specs', col)) {
+          if (sameType) dims[d.key] = ex.dims[d.key]
+          else err('specs', row, h, `${pt.name} needs ${d.label.toLowerCase()} in mm, but the sheet has no ${h} column.`)
+          continue
+        }
         const n = num(v[col])
-        const header = COLS.specs.find((c) => c.key === col)!.header
-        if (n === null) err('specs', row, header, `${pt.name} needs ${d.label.toLowerCase()} in mm.`)
-        else if (Number.isNaN(n)) err('specs', row, header, `"${str(v[col])}" isn't a number.`)
-        else if (n < d.min || n > d.max) err('specs', row, header, `${n} mm is outside the range for ${pt.name} (${d.min}–${d.max} mm).`)
+        if (n === null) err('specs', row, h, `${pt.name} needs ${d.label.toLowerCase()} in mm.`)
+        else if (Number.isNaN(n)) err('specs', row, h, `"${str(v[col])}" isn't a number.`)
+        else if (n < d.min || n > d.max) err('specs', row, h, `${n} mm is outside the range for ${pt.name} (${d.min}–${d.max} mm).`)
         else dims[d.key] = Math.round(n)
+        // an unusable size keeps the current one, so the preview doesn't show a gap
+        if (dims[d.key] === undefined && sameType) dims[d.key] = ex.dims[d.key]
       }
       for (const col of ['width', 'height', 'gusset', 'length', 'depth', 'cutoff'])
-        if (num(v[col]) !== null && !pt.dims.some((d) => DIM_COL[d.key] === col))
-          warn('specs', row, COLS.specs.find((c) => c.key === col)!.header, `Ignored: ${pt.name} doesn't use this size.`)
+        if (has('specs', col) && num(v[col]) !== null && !pt.dims.some((d) => DIM_COL[d.key] === col)) warn('specs', row, header('specs', col), `Ignored: ${pt.name} doesn't use this size.`)
       const optsOut: Record<string, string> = {}
       for (const o of pt.options) {
         const col = OPT_COL[o.key]
-        const val = str(v[col])
         const list = next.packOptions[type]?.[o.key] ?? o.options
+        if (!has('specs', col)) {
+          if (sameType && ex.opts[o.key]) optsOut[o.key] = ex.opts[o.key]
+          else err('specs', row, OPT_HEADER[col], `${pt.name} needs ${o.label.toLowerCase()}, but the sheet has no ${OPT_HEADER[col]} column.`)
+          continue
+        }
+        const val = str(v[col])
         if (!val) {
           err('specs', row, OPT_HEADER[col], `${pt.name} needs ${o.label.toLowerCase()}. Allowed: ${list.join(', ')}.`)
           continue
         }
         const m = matchList(val, list)
+        const wasAllowed = (cur.packOptions[type]?.[o.key] ?? o.options).some((x) => x.toLowerCase() === val.toLowerCase())
         if (m.hit) optsOut[o.key] = m.hit
-        else err('specs', row, OPT_HEADER[col], `"${val}" isn't an allowed ${o.label.toLowerCase()} for ${pt.name}.${m.suggestion ? ` Did you mean "${m.suggestion}"?` : ` Add it under Materials & options first.`}`)
+        else if (sameType && ex.opts[o.key]?.toLowerCase() === val.toLowerCase() && !wasAllowed) {
+          optsOut[o.key] = ex.opts[o.key]
+          warn('specs', row, OPT_HEADER[col], `Already in your configuration: "${val}" isn't an allowed ${o.label.toLowerCase()} for ${pt.name} any more. Add it under Materials & options, or change ${code}.`)
+        } else err('specs', row, OPT_HEADER[col], `"${val}" isn't an allowed ${o.label.toLowerCase()} for ${pt.name}.${m.suggestion ? ` Did you mean "${m.suggestion}"?` : ` Add it under Materials & options first.`}`)
       }
       let colours = 0
       if (pt.maxColours > 0) {
-        const n = num(v.colours)
-        if (n === null || Number.isNaN(n)) err('specs', row, 'Print colours', `${pt.name} needs the number of print colours (1–${pt.maxColours}).`)
-        else if (n < 1 || n > pt.maxColours || !Number.isInteger(n)) err('specs', row, 'Print colours', `${n} isn't valid. Use a whole number from 1 to ${pt.maxColours}.`)
-        else colours = n
+        if (!has('specs', 'colours') && sameType) colours = ex.colours
+        else {
+          const n = num(v.colours)
+          if (n === null || Number.isNaN(n)) err('specs', row, 'Print colours', `${pt.name} needs the number of print colours (1–${pt.maxColours}).`)
+          else if (n < 1 || n > pt.maxColours || !Number.isInteger(n)) err('specs', row, 'Print colours', `${n} isn't valid. Use a whole number from 1 to ${pt.maxColours}.`)
+          else colours = n
+        }
       }
-      const sup = next.suppliers.find((s) => s.id.toLowerCase() === str(v.supplier).toLowerCase())
-      if (!str(v.supplier)) err('specs', row, 'Supplier code', 'Supplier is required.')
-      else if (!sup) err('specs', row, 'Supplier code', `Supplier "${str(v.supplier)}" doesn't exist. Add it on the Suppliers sheet first.`)
+      let supplierId = ''
+      const supCode = str(v.supplier)
+      const sup = next.suppliers.find((s) => s.id.toLowerCase() === supCode.toLowerCase())
+      if (!supCode) err('specs', row, 'Supplier code', 'Supplier is required.')
+      else if (sup) supplierId = sup.id
+      else if (ex && ex.supplierId.toLowerCase() === supCode.toLowerCase() && !cur.suppliers.some((x) => x.id.toLowerCase() === supCode.toLowerCase())) {
+        supplierId = ex.supplierId
+        warn('specs', row, 'Supplier code', `Already in your configuration: supplier "${supCode}" isn't on the supplier list. Move ${code} to another supplier.`)
+      } else err('specs', row, 'Supplier code', `Supplier "${supCode}" doesn't exist. Add it on the Suppliers sheet first.`)
       const prod = num(v.prod)
-      if (prod === null || Number.isNaN(prod) || prod <= 0 || prod > 40) err('specs', row, 'Production (weeks)', 'Production time in weeks is required (more than 0, up to 40).')
-      const gsm = type === 'flowwrap' ? num(v.gsm) ?? 38 : undefined
-      const ex = next.specs.find((s) => s.code.toUpperCase() === code)
-      const data = { name, packType: type, bus, dims, opts: optsOut, colours, supplierId: sup?.id ?? '', productionWeeks: prod ?? 0, gsm: gsm ?? undefined }
+      const P = LIMITS.productionWeeks
+      if (prod === null || Number.isNaN(prod) || prod < P.min || prod > P.max) err('specs', row, 'Production (weeks)', `Production time in weeks is required (${P.min} to ${P.max}).`)
+      // film grammage: flow-wrap only
+      let gsm: number | undefined
+      if (type === 'flowwrap') {
+        const g = has('specs', 'gsm') ? num(v.gsm) : null
+        const G = LIMITS.gsm
+        if (!has('specs', 'gsm') || g === null) {
+          gsm = sameType ? ex.gsm ?? 38 : 38
+          if (has('specs', 'gsm') && !(sameType && ex.gsm)) warn('specs', row, 'Film g/m²', 'Not filled in: 38 g/m² is assumed.')
+        } else if (Number.isNaN(g)) err('specs', row, 'Film g/m²', `"${str(v.gsm)}" isn't a number. Give the film weight in g/m², e.g. 38.`)
+        else if (g < G.min || g > G.max) err('specs', row, 'Film g/m²', `${g} g/m² is outside the range for film (${G.min}–${G.max}).`)
+        else gsm = g
+      } else if (has('specs', 'gsm') && num(v.gsm) !== null) warn('specs', row, 'Film g/m²', `Ignored: only flow-wrap film uses g/m², not ${pt.name}.`)
+      if (issues.length > before) flagged.add(code)
+      const data = { name, packType: type, bus, dims, opts: optsOut, colours, supplierId, productionWeeks: prod ?? 0, gsm }
       if (ex) {
         kept.add(ex.id)
         const diff: string[] = []
         if (ex.name !== name) diff.push(`name → "${name}"`)
         if (ex.packType !== type) diff.push(`pack type → ${pt.name}`)
-        if (ex.bus.join() !== bus.join()) diff.push(`used by → ${bus.map((b) => next.bus.find((x) => x.id === b)?.short).join(', ')}`)
-        if (pt.dims.some((d) => ex.dims[d.key] !== dims[d.key])) diff.push(`size ${pt.dims.map((d) => ex.dims[d.key]).join('×')} → ${pt.dims.map((d) => dims[d.key]).join('×')} mm`)
+        if (ex.bus.join() !== bus.join()) diff.push(`used by → ${bus.map((b) => next.bus.find((x) => x.id === b)?.short ?? b).join(', ')}`)
+        if (ex.packType !== type || pt.dims.some((d) => ex.dims[d.key] !== dims[d.key])) diff.push(`size ${PACK_BY_ID[ex.packType].dims.map((d) => ex.dims[d.key] ?? '—').join('×')} → ${pt.dims.map((d) => dims[d.key]).join('×')} mm`)
         for (const o of pt.options) if (ex.opts[o.key] !== optsOut[o.key] && optsOut[o.key]) diff.push(`${o.label.toLowerCase()} → ${optsOut[o.key]}`)
         if (pt.maxColours && ex.colours !== colours) diff.push(`colours ${ex.colours} → ${colours}`)
         if (ex.supplierId !== data.supplierId) diff.push(`supplier → ${data.supplierId}`)
         if (ex.productionWeeks !== data.productionWeeks) diff.push(`production ${ex.productionWeeks} → ${data.productionWeeks} wks`)
+        if (type === 'flowwrap' && gsm !== undefined && ex.gsm !== gsm) diff.push(`film weight ${ex.gsm ?? '—'} → ${gsm} g/m²`)
         Object.assign(ex, data, { sample: false })
         if (diff.length) changes.specs.updated.push({ key: `${code} · ${name}`, changes: diff })
         else changes.specs.unchanged++
       } else {
-        if (!rateCodes.has(code)) err('specs', row, 'Spec code', `New spec ${code} has no prices. Add a row for it on the Rate cards sheet.`)
-        next.specs.push({ id: code, code, ...data, bands: [], tooling: {}, validUntil: '', sample: false })
-        kept.add(code)
+        if (!rateCodes.has(code)) {
+          err('specs', row, 'Spec code', `New spec ${code} has no prices. Add a row for it on the Rate cards sheet.`)
+          flagged.add(code)
+        }
+        const id = uniqueSpecId(next.specs, code)
+        next.specs.push({ id, code, ...data, bands: [], tooling: {}, validUntil: '', sample: false })
+        kept.add(id)
         changes.specs.added.push(`${code} · ${name}`)
       }
     }
@@ -787,9 +918,9 @@ export function planImport(
   }
 
   /* rate cards */
-  if (raw.sheets.rates && allowed('rates')) {
+  if (use('rates')) {
     const seen = new Set<string>()
-    for (const { row, v } of raw.sheets.rates) {
+    for (const { row, v } of raw.sheets.rates!) {
       const code = str(v.code).toUpperCase()
       if (!code) {
         err('rates', row, 'Spec code', 'Spec code is required.')
@@ -802,32 +933,44 @@ export function planImport(
       seen.add(code)
       const spec = next.specs.find((s) => s.code.toUpperCase() === code)
       if (!spec) {
-        err('rates', row, 'Spec code', `${code} isn't on the spec menu. Add it on the Spec menu sheet first.`)
+        if (cur.specs.some((s) => s.code.toUpperCase() === code)) warn('rates', row, 'Spec code', `Skipped: ${code} is removed from the spec menu by this upload, so its rate card isn't needed.`)
+        else if (!use('specs') && raw.sheets.specs?.some((r) => str(r.v.code).toUpperCase() === code))
+          warn('rates', row, 'Spec code', `Skipped: ${code} is a new spec on the Spec menu sheet, which this upload doesn't read. Upload the file under Spec menu to add it with its prices.`)
+        else err('rates', row, 'Spec code', `${code} isn't on the spec menu. Add it on the Spec menu sheet first.`)
         continue
       }
+      const before = issues.length
       const per = str(v.per).toLowerCase()
       const wantKg = spec.packType === 'flowwrap'
-      if (per && per !== 'unit' && per !== 'kg') err('rates', row, 'Priced per', `Use "unit" or "kg", not "${str(v.per)}".`)
-      else if (per && (per === 'kg') !== wantKg) err('rates', row, 'Priced per', wantKg ? 'Flow-wrap film is priced per kg.' : `${PACK_BY_ID[spec.packType].name} is priced per unit, not per kg.`)
+      if (!per) err('rates', row, 'Priced per', `Say how ${code} is priced: "${wantKg ? 'kg' : 'unit'}".`)
+      else if (per !== 'unit' && per !== 'kg') err('rates', row, 'Priced per', `Use "unit" or "kg", not "${str(v.per)}".`)
+      else if ((per === 'kg') !== wantKg) err('rates', row, 'Priced per', wantKg ? 'Flow-wrap film is priced per kg.' : `${PACK_BY_ID[spec.packType].name} is priced per unit, not per kg.`)
       const bands: { min: number; price: number }[] = []
       let bad = false
       for (let i = 1; i <= 4; i++) {
-        const f = num(v[`b${i}from`])
-        const p = num(v[`b${i}price`])
-        if (f === null && p === null) continue
+        const fk = `b${i}from`, pk = `b${i}price`
         const col = `Band ${i}`
+        // a band whose columns aren't in the file keeps its current values
+        if (!has('rates', fk) && !has('rates', pk)) {
+          const old = spec.bands[i - 1]
+          if (old) bands.push({ ...old })
+          continue
+        }
+        const f = has('rates', fk) ? num(v[fk]) : spec.bands[i - 1]?.min ?? null
+        const p = has('rates', pk) ? num(v[pk]) : spec.bands[i - 1]?.price ?? null
+        if (f === null && p === null) continue
         if (f === null || p === null) {
           err('rates', row, col, `Band ${i} needs both a quantity and a price.`)
           bad = true
           continue
         }
         if (Number.isNaN(f) || f <= 0) {
-          err('rates', row, `${col} from qty`, `"${str(v[`b${i}from`])}" isn't a valid quantity.`)
+          err('rates', row, `${col} from qty`, `"${str(v[fk])}" isn't a valid quantity.`)
           bad = true
           continue
         }
         if (Number.isNaN(p) || p <= 0) {
-          err('rates', row, `${col} price (AED)`, `"${str(v[`b${i}price`])}" isn't a valid price. Prices must be above 0.`)
+          err('rates', row, `${col} price (AED)`, `"${str(v[pk])}" isn't a valid price. Prices must be above 0.`)
           bad = true
           continue
         }
@@ -840,25 +983,27 @@ export function planImport(
         bands.push({ min: f, price: p })
       }
       if (!bands.length && !bad) err('rates', row, 'Band 1', 'At least one price band is needed.')
-      const tf = num(v.tflat)
-      const tc = num(v.tcol)
+      const tf = has('rates', 'tflat') ? num(v.tflat) : spec.tooling.flat ?? null
+      const tc = has('rates', 'tcol') ? num(v.tcol) : spec.tooling.perColour ?? null
       if (tf !== null && (Number.isNaN(tf) || tf < 0)) err('rates', row, 'Tooling one-off (AED)', 'Tooling must be 0 or more.')
       if (tc !== null && (Number.isNaN(tc) || tc < 0)) err('rates', row, 'Tooling per colour (AED)', 'Tooling must be 0 or more.')
-      const valid = date(v.valid)
+      const d = parseDate(v.valid)
       if (!str(v.valid)) err('rates', row, 'Valid until', 'Validity date is required (YYYY-MM-DD).')
-      else if (!valid) err('rates', row, 'Valid until', `"${str(v.valid)}" isn't a date. Use YYYY-MM-DD.`)
-      else if (valid < isoDate(new Date())) warn('rates', row, 'Valid until', `${code}'s rate card expired on ${valid}. Prices will still show, but it's worth renewing.`)
-      if (bad || !bands.length) continue
-      const before = { bands: fmtBands(spec), tooling: `${spec.tooling.flat ?? 0}/${spec.tooling.perColour ?? 0}`, valid: spec.validUntil }
+      else if (d.error) err('rates', row, 'Valid until', `"${str(v.valid)}" ${d.error}`)
+      else if (d.iso! < todayISO()) warn('rates', row, 'Valid until', `${code}'s rate card expired on ${d.iso}. Prices will still show, but it's worth renewing.`)
+      const rowErr = issues.slice(before).some((i) => i.level === 'error')
+      if (rowErr) flagged.add(code)
+      if (bad || !bands.length || rowErr) continue
+      const was = { bands: fmtBands(spec), tooling: `${spec.tooling.flat ?? 0}/${spec.tooling.perColour ?? 0}`, valid: spec.validUntil }
       const wasNew = !spec.bands.length
       spec.bands = bands
       spec.tooling = { ...(tf ? { flat: tf } : {}), ...(tc ? { perColour: tc } : {}) }
-      spec.validUntil = valid ?? spec.validUntil
+      spec.validUntil = d.iso ?? spec.validUntil
       spec.sample = false
       const diff: string[] = []
-      if (before.bands !== fmtBands(spec)) diff.push(`prices ${before.bands || '—'} → ${fmtBands(spec)}`)
-      if (before.tooling !== `${spec.tooling.flat ?? 0}/${spec.tooling.perColour ?? 0}`) diff.push('tooling')
-      if (before.valid !== spec.validUntil) diff.push(`valid until ${spec.validUntil}`)
+      if (was.bands !== fmtBands(spec)) diff.push(`prices ${was.bands || '—'} → ${fmtBands(spec)}`)
+      if (was.tooling !== `${spec.tooling.flat ?? 0}/${spec.tooling.perColour ?? 0}`) diff.push('tooling')
+      if (was.valid !== spec.validUntil) diff.push(`valid until ${spec.validUntil}`)
       if (wasNew) changes.rates.added.push(`${code} · ${fmtBands(spec)}`)
       else if (diff.length) changes.rates.updated.push({ key: `${code} · ${spec.name}`, changes: diff })
       else changes.rates.unchanged++
@@ -866,23 +1011,27 @@ export function planImport(
   }
 
   /* rules & targets */
-  if (raw.sheets.rules && allowed('rules')) {
-    for (const { row, v } of raw.sheets.rules) {
+  if (use('rules')) {
+    const other: string[] = []
+    for (const { row, v } of raw.sheets.rules!) {
       const def = RULES.find((d) => norm(d.label) === norm(v.setting) || norm(d.key) === norm(v.setting))
       if (!def) {
         warn('rules', row, 'Setting', `"${str(v.setting)}" isn't a setting Keyline knows. Ignored.`)
         continue
       }
-      if (opts.only && !opts.only.includes(def.area)) continue
+      if (opts.only && !opts.only.includes(def.area)) {
+        other.push(def.label)
+        continue
+      }
       if (def.date) {
-        const d = date(v.value)
-        if (!d) {
-          err('rules', row, 'Value', `${def.label}: "${str(v.value)}" isn't a date. Use YYYY-MM-DD.`)
+        const d = parseDate(v.value)
+        if (!d.iso) {
+          err('rules', row, 'Value', `${def.label}: "${str(v.value)}" ${d.error ?? "isn't a date. Use YYYY-MM-DD."}`)
           continue
         }
-        if (d !== next.settings[def.key]) {
-          changes[def.area].updated.push({ key: def.label, changes: [`${next.settings[def.key]} → ${d}`] })
-          ;(next.settings as unknown as Record<string, unknown>)[def.key] = d
+        if (d.iso !== next.settings[def.key]) {
+          changes[def.area].updated.push({ key: def.label, changes: [`${next.settings[def.key]} → ${d.iso}`] })
+          ;(next.settings as unknown as Record<string, unknown>)[def.key] = d.iso
         } else changes[def.area].unchanged++
         continue
       }
@@ -891,8 +1040,9 @@ export function planImport(
         err('rules', row, 'Value', `${def.label} needs a number.`)
         continue
       }
-      if ((def.min !== undefined && n < def.min) || (def.max !== undefined && n > def.max)) {
-        err('rules', row, 'Value', `${def.label}: ${n} is outside the allowed range (${def.min}–${def.max} ${def.unit}).`)
+      const bad = ruleError(def, n)
+      if (bad) {
+        err('rules', row, 'Value', bad)
         continue
       }
       if (n !== next.settings[def.key]) {
@@ -900,20 +1050,20 @@ export function planImport(
         ;(next.settings as unknown as Record<string, unknown>)[def.key] = n
       } else changes[def.area].unchanged++
     }
+    if (other.length)
+      warn(
+        'rules',
+        undefined,
+        undefined,
+        `${other.length} row${other.length > 1 ? 's are' : ' is'} for other areas and ${other.length > 1 ? 'were' : 'was'} ignored (${other.length > 3 ? `${other.slice(0, 2).join(', ')} and ${other.length - 2} more` : other.join(', ')}). Only ${opts.only!.map((a) => AREA_LABEL[a]).join(', ')} ${opts.only!.length > 1 ? 'are' : 'is'} read from this upload.`,
+      )
   }
 
-  /* cross-checks on the final configuration */
-  for (const s of next.specs) {
-    const pt = PACK_BY_ID[s.packType]
-    for (const o of pt.options) {
-      const list = next.packOptions[s.packType]?.[o.key] ?? o.options
-      if (s.opts[o.key] && !list.includes(s.opts[o.key]))
-        err('options', undefined, undefined, `${s.code} uses ${o.label.toLowerCase()} "${s.opts[o.key]}", which is no longer allowed for ${pt.name}. Keep it in the list, or change ${s.code} first.`)
-    }
-    if (s.supplierId && !next.suppliers.some((x) => x.id === s.supplierId))
-      err('suppliers', undefined, undefined, `${s.code} is supplied by ${s.supplierId}, which would be removed. Keep the supplier, or move ${s.code} to another supplier.`)
-    if (!s.bus.length) err('specs', undefined, undefined, `${s.code} would no longer be used by any business unit.`)
-  }
+  /* cross-check the whole result: only problems this upload introduces block it */
+  const { added, kept } = compareIntegrity({ cfg: cur, tickets }, { cfg: next, tickets })
+  const fresh = (subjects: string[]) => !subjects.every((x) => flagged.has(x))
+  for (const m of added) if (fresh(m.subjects)) err(AREA_SHEET[m.area], undefined, undefined, m.text)
+  for (const m of kept) if (fresh(m.subjects)) warn(AREA_SHEET[m.area], undefined, undefined, `Already in your configuration: ${m.text}`)
 
   const out = (Object.values(changes) as AreaChange[]).filter((c) => c.added.length || c.updated.length || c.removed.length)
   const areas = out.map((c) => c.area)
@@ -923,7 +1073,7 @@ export function planImport(
   })
   return {
     fileName: raw.fileName,
-    sheets: sheets.map((k) => SHEET_NAME[k]),
+    sheets: present.map((k) => SHEET_NAME[k]),
     ignored: raw.ignored,
     issues,
     changes: out,
@@ -931,18 +1081,6 @@ export function planImport(
     next,
     summary: `${raw.fileName} · ${parts.join(' · ') || 'no changes'}`,
   }
-}
-
-export const AREA_LABEL: Record<AreaKey, string> = {
-  bus: 'Business units',
-  suppliers: 'Suppliers',
-  options: 'Materials & options',
-  specs: 'Spec menu',
-  rates: 'Rate cards',
-  rules: 'Matching rules',
-  urgency: 'Lead time & urgency',
-  service: 'Procurement service',
-  targets: 'Targets',
 }
 
 export type { PackOptions, Supplier }

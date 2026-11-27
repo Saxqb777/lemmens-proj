@@ -89,10 +89,12 @@ export function Shell() {
 
         <div className="side__spacer" />
 
-        <div className="side__note">
-          <span className="sample">Sample</span>
-          <p>Business units, suppliers, packs and prices are sample figures. Replace them in Configuration.</p>
-        </div>
+        {done < AREAS.length && (
+          <div className="side__note">
+            <span className="sample">Sample</span>
+            <p>{done === 0 ? 'Business units, suppliers, packs and prices are sample figures.' : `${AREAS.length - done} of ${AREAS.length} configuration areas still use sample figures.`} Replace them in Configuration.</p>
+          </div>
+        )}
 
         <RoleSwitcher role={role} />
       </aside>
@@ -207,7 +209,7 @@ function RoleSwitcher({ role }: { role: Role }) {
               <Avatar text="CL" tone="#131719" />
               <span className="role__text">
                 <span className="role__name">Category Lead</span>
-                <span className="role__sub">Packaging · all four BUs</span>
+                <span className="role__sub">Packaging · {bus.length === 1 ? 'one BU' : `all ${bus.length} BUs`}</span>
               </span>
               {role.kind === 'lead' && <Icon name="check" size={15} />}
             </button>

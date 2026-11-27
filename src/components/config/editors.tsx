@@ -1,16 +1,34 @@
+import { addDays, format } from 'date-fns'
 import { useMemo, useState, type ReactNode } from 'react'
 import { BU_COLORS, ERPS, ORIGINS, PACK_BY_ID, PACK_TYPES } from '../../data/catalog'
 import type { BU, PackOptions, PackTypeId, Settings, Spec, Supplier } from '../../data/types'
 import { fmtDate } from '../../lib/labels'
+import { LIMITS, RULE, rangeText, ruleError, settingsDiff } from '../../lib/rules'
+import { nextCode } from '../../lib/specs'
 import { useStore } from '../../store/store'
 import { Mat } from '../dieline/Mat'
 import { fmtUnitPrice } from '../request/Rulers'
 import { SpecEditor } from '../spec/SpecEditor'
 import { Icon } from '../ui/Icon'
-import { Button, Drawer, Segmented } from '../ui/ui'
+import { Button, Drawer, NumberField, Segmented } from '../ui/ui'
 
 /* ── shared save bar ─────────────────────────────────── */
-function SaveBar({ dirty, errors, onSave, onDiscard, note }: { dirty: boolean; errors: string[]; onSave: () => void; onDiscard: () => void; note?: ReactNode }) {
+function SaveBar({
+  dirty,
+  errors,
+  warnings = [],
+  onSave,
+  onDiscard,
+  note,
+}: {
+  dirty: boolean
+  errors: string[]
+  /** worth a look, but they don't stop a save */
+  warnings?: string[]
+  onSave: () => void
+  onDiscard: () => void
+  note?: ReactNode
+}) {
   return (
     <div className={`savebar ${dirty ? 'is-dirty' : ''}`}>
       <div className="savebar__msg">
@@ -18,6 +36,12 @@ function SaveBar({ dirty, errors, onSave, onDiscard, note }: { dirty: boolean; e
           <span className="savebar__err">
             <Icon name="info" size={14} /> {errors[0]}
             {errors.length > 1 ? ` (+${errors.length - 1} more)` : ''}
+          </span>
+        ) : warnings.length ? (
+          <span className="savebar__warn" title={warnings.join('\n')}>
+            <Icon name="info" size={14} /> {dirty ? 'Unsaved changes · ' : ''}
+            {warnings[0]}
+            {warnings.length > 1 ? ` (+${warnings.length - 1} more)` : ''}
           </span>
         ) : dirty ? (
           <span className="savebar__dirty">Unsaved changes</span>
@@ -37,12 +61,21 @@ function SaveBar({ dirty, errors, onSave, onDiscard, note }: { dirty: boolean; e
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
+/** save through the store: it refuses a change that would leave something pointing at nothing */
+function commit(...args: Parameters<ReturnType<typeof useStore.getState>['applyConfig']>) {
+  const st = useStore.getState()
+  const why = st.applyConfig(...args)
+  if (why) st.toast(why, 'info')
+  return !why
+}
+
+const listOf = (xs: string[]) => (xs.length <= 2 ? xs.join(' and ') : `${xs[0]} and ${xs.length - 1} more`)
+
 /* ── 1 · business units & requesters ─────────────────── */
 export function BusEditor() {
   const bus = useStore((s) => s.bus)
   const specs = useStore((s) => s.specs)
   const tickets = useStore((s) => s.tickets)
-  const applyConfig = useStore((s) => s.applyConfig)
   const toast = useStore((s) => s.toast)
   type Row = BU & { reqText: string; isNew?: boolean }
   const init = (): Row[] => bus.map((b) => ({ ...b, reqText: b.requesters.join(', ') }))
@@ -59,6 +92,8 @@ export function BusEditor() {
   }
   const next = rows.map(toBU)
   const dirty = !same(next, bus)
+  const removed = bus.filter((b) => !next.some((n) => n.id === b.id))
+  const nextSpecs = removed.length ? specs.map((s) => ({ ...s, bus: s.bus.filter((x) => !removed.some((r) => r.id === x)) })) : specs
   const errors: string[] = []
   const codes = new Set<string>()
   next.forEach((b, i) => {
@@ -67,14 +102,23 @@ export function BusEditor() {
     if (codes.has(b.short)) errors.push(`Code ${b.short} is used twice.`)
     codes.add(b.short)
   })
+  const orphans = nextSpecs.filter((s) => !s.bus.length).map((s) => s.code)
+  if (orphans.length) errors.push(`Removing ${listOf(removed.map((b) => b.name))} would leave ${listOf(orphans)} with no business unit. Give ${orphans.length > 1 ? 'those specs' : 'that spec'} another BU first.`)
   const set = (i: number, patch: Partial<Row>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)))
   const save = () => {
-    const removed = bus.filter((b) => !next.some((n) => n.id === b.id))
     const added = next.filter((n) => !bus.some((b) => b.id === n.id))
     const changed = next.filter((n) => bus.some((b) => b.id === n.id && !same(b, n)))
-    const nextSpecs = removed.length ? specs.map((s) => ({ ...s, bus: s.bus.filter((x) => !removed.some((r) => r.id === x)) })) : specs
-    const parts = [added.length && `${added.length} added`, changed.length && `${changed.length} updated`, removed.length && `${removed.length} removed`].filter(Boolean)
-    applyConfig({ bus: next, specs: nextSpecs }, ['bus'], 'app', `Business units: ${parts.join(', ')}`)
+    const what = (n: BU) => {
+      const b = bus.find((x) => x.id === n.id)!
+      const f = [b.short !== n.short && `code ${b.short} → ${n.short}`, b.name !== n.name && 'name', b.what !== n.what && 'products', b.erp !== n.erp && `ERP ${b.erp} → ${n.erp}`, b.plant !== n.plant && 'plant', b.segment !== n.segment && 'requests today', !same(b.requesters, n.requesters) && 'requesters'].filter(Boolean)
+      return `${n.short} (${f.join(', ')})`
+    }
+    const parts = [
+      added.length && `added ${added.map((b) => `${b.short} · ${b.name}`).join(', ')}`,
+      changed.length && `updated ${changed.map(what).join(', ')}`,
+      removed.length && `removed ${removed.map((b) => `${b.short} · ${b.name}`).join(', ')}`,
+    ].filter(Boolean)
+    if (!commit({ bus: next, specs: nextSpecs }, ['bus'], 'app', `Business units: ${parts.join('; ')}`)) return
     setRows(next.map((b) => ({ ...b, reqText: b.requesters.join(', ') })))
     toast('Business units saved')
   }
@@ -97,7 +141,10 @@ export function BusEditor() {
           <tbody>
             {rows.map((r, i) => {
               const n = used[r.id] ?? 0
-              const nSpecs = specs.filter((s) => s.bus.includes(r.id)).length
+              const mine = specs.filter((s) => s.bus.includes(r.id))
+              // specs that only this BU uses would be left with nobody
+              const only = mine.filter((s) => s.bus.length === 1).map((s) => s.code)
+              const title = n > 0 ? `Has ${n} requests, so it can't be removed. Rename it instead.` : only.length ? `The only business unit for ${listOf(only)}. Give ${only.length > 1 ? 'those specs' : 'that spec'} another BU first.` : mine.length ? `Remove (also unlinks ${mine.length} specs)` : 'Remove'
               return (
                 <tr key={r.id}>
                   <td>
@@ -132,13 +179,7 @@ export function BusEditor() {
                     <input className="input ed__in ed__in--wide" value={r.reqText} onChange={(e) => set(i, { reqText: e.target.value })} placeholder="e.g. Mariam K., Yousef A." aria-label="Requesters" />
                   </td>
                   <td>
-                    <button
-                      className="ed__rm"
-                      onClick={() => setRows((x) => x.filter((_, j) => j !== i))}
-                      disabled={n > 0}
-                      title={n > 0 ? `Has ${n} requests, so it can't be removed. Rename it instead.` : nSpecs ? `Remove (also unlinks ${nSpecs} specs)` : 'Remove'}
-                      aria-label={`Remove ${r.name}`}
-                    >
+                    <button className="ed__rm" onClick={() => setRows((x) => x.filter((_, j) => j !== i))} disabled={n > 0 || only.length > 0} title={title} aria-label={`Remove ${r.name}`}>
                       <Icon name="trash" size={14} />
                     </button>
                   </td>
@@ -168,33 +209,54 @@ export function BusEditor() {
 export function SuppliersEditor() {
   const suppliers = useStore((s) => s.suppliers)
   const specs = useStore((s) => s.specs)
-  const applyConfig = useStore((s) => s.applyConfig)
+  const tickets = useStore((s) => s.tickets)
   const toast = useStore((s) => s.toast)
-  type Row = Supplier & { _orig?: string }
-  const init = (): Row[] => suppliers.map((s) => ({ ...s, _orig: s.id }))
+  type Row = Supplier & { _orig?: string; freightText: string }
+  const toRow = (s: Supplier): Row => ({ ...s, _orig: s.id, freightText: String(s.freightWeeks) })
+  const init = (): Row[] => suppliers.map(toRow)
   const [rows, setRows] = useState<Row[]>(init)
-  const clean = rows.map(({ _orig, ...r }) => (void _orig, { ...r, id: r.id.trim(), name: r.name.trim() }))
+  const clean: Supplier[] = rows.map(({ _orig, freightText, ...r }) => (void _orig, { ...r, id: r.id.trim(), name: r.name.trim(), freightWeeks: freightText.trim() === '' ? NaN : Number(freightText) }))
   const dirty = !same(clean, suppliers)
   const errors: string[] = []
   const codes = new Set<string>()
+  const F = LIMITS.freightWeeks
   clean.forEach((s, i) => {
     if (!s.id) errors.push(`Row ${i + 1}: supplier code is required.`)
     if (!s.name) errors.push(`Row ${i + 1}: name is required.`)
     if (codes.has(s.id.toLowerCase())) errors.push(`Supplier code ${s.id} is used twice.`)
     codes.add(s.id.toLowerCase())
-    if (!(s.freightWeeks >= 0 && s.freightWeeks <= 26)) errors.push(`${s.name || s.id}: freight must be 0–26 weeks.`)
+    if (rows[i].freightText.trim() === '') errors.push(`${s.name || s.id || `Row ${i + 1}`}: freight time is required (use 0.5 for local delivery).`)
+    else if (!(s.freightWeeks >= F.min && s.freightWeeks <= F.max)) errors.push(`${s.name || s.id}: freight must be ${F.min}–${F.max} weeks.`)
   })
   const set = (i: number, patch: Partial<Row>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch, sample: false } : x)))
   const save = () => {
-    // a renamed supplier code carries its specs with it
+    // a renamed supplier code carries its specs and the requests quoted with it
     const renames = new Map<string, string>()
     rows.forEach((r) => r._orig && r._orig !== r.id.trim() && renames.set(r._orig, r.id.trim()))
     const nextSpecs = renames.size ? specs.map((s) => (renames.has(s.supplierId) ? { ...s, supplierId: renames.get(s.supplierId)! } : s)) : specs
-    const added = rows.filter((r) => !r._orig).length
-    const removed = suppliers.filter((s) => !rows.some((r) => r._orig === s.id)).length
-    const parts = [added && `${added} added`, removed && `${removed} removed`, renames.size && `${renames.size} renamed`].filter(Boolean)
-    applyConfig({ suppliers: clean, specs: nextSpecs }, ['suppliers'], 'app', `Suppliers: ${parts.join(', ') || 'details updated'}`)
-    setRows(clean.map((s) => ({ ...s, _orig: s.id })))
+    const touched = tickets.some((t) => t.quote && renames.has(t.quote.supplierId))
+    const nextTickets = touched ? tickets.map((t) => (t.quote && renames.has(t.quote.supplierId) ? { ...t, quote: { ...t.quote, supplierId: renames.get(t.quote.supplierId)! } } : t)) : undefined
+    const added = rows.filter((r) => !r._orig).map((r) => r.id.trim())
+    const removed = suppliers.filter((s) => !rows.some((r) => r._orig === s.id)).map((s) => s.id)
+    const edits = rows.flatMap((r, i) => {
+      const was = suppliers.find((s) => s.id === r._orig)
+      const now = clean[i]
+      if (!was) return []
+      const f = [
+        was.id !== now.id && `code → ${now.id}`,
+        was.name !== now.name && `name → "${now.name}"`,
+        was.kind !== now.kind && 'makes',
+        was.origin !== now.origin && `ships from ${was.origin} → ${now.origin}`,
+        was.city !== now.city && 'city',
+        was.freightWeeks !== now.freightWeeks && `freight ${was.freightWeeks} → ${now.freightWeeks} wks`,
+        was.route !== now.route && 'route',
+      ].filter(Boolean)
+      return f.length ? [`${was.id}: ${f.join(', ')}`] : []
+    })
+    const parts = [added.length && `added ${added.join(', ')}`, edits.length && edits.join('; '), removed.length && `removed ${removed.join(', ')}`].filter(Boolean)
+    const n = nextTickets ? tickets.filter((t) => t.quote && renames.has(t.quote.supplierId)).length : 0
+    if (!commit({ suppliers: clean, specs: nextSpecs, ...(nextTickets ? { tickets: nextTickets } : {}) }, ['suppliers'], 'app', `Suppliers: ${parts.join('; ') || 'details updated'}${n ? ` (${n} requests follow the new code)` : ''}`)) return
+    setRows(clean.map(toRow))
     toast('Suppliers saved')
   }
   return (
@@ -216,6 +278,7 @@ export function SuppliersEditor() {
           <tbody>
             {rows.map((r, i) => {
               const usedBy = r._orig ? specs.filter((s) => s.supplierId === r._orig).length : 0
+              const quoted = r._orig ? tickets.filter((t) => t.quote?.supplierId === r._orig).length : 0
               return (
                 <tr key={r._orig ?? `new-${i}`}>
                   <td>
@@ -239,12 +302,13 @@ export function SuppliersEditor() {
                   </td>
                   <td>
                     <input
-                      className="input ed__in ed__in--num mono"
+                      className={`input ed__in ed__in--num mono ${r.freightText.trim() === '' ? 'is-err' : ''}`}
                       type="number"
                       step="0.5"
-                      min="0"
-                      value={r.freightWeeks}
-                      onChange={(e) => set(i, { freightWeeks: Number(e.target.value) })}
+                      min={F.min}
+                      max={F.max}
+                      value={r.freightText}
+                      onChange={(e) => set(i, { freightText: e.target.value })}
                       aria-label="Freight weeks"
                     />
                   </td>
@@ -255,8 +319,8 @@ export function SuppliersEditor() {
                     <button
                       className="ed__rm"
                       onClick={() => setRows((x) => x.filter((_, j) => j !== i))}
-                      disabled={usedBy > 0}
-                      title={usedBy ? `Supplies ${usedBy} specs. Move them to another supplier first.` : 'Remove'}
+                      disabled={usedBy > 0 || quoted > 0}
+                      title={usedBy ? `Supplies ${usedBy} specs. Move them to another supplier first.` : quoted ? `${quoted} requests were quoted with this supplier, so it can't be removed. Rename it instead.` : 'Remove'}
                       aria-label={`Remove ${r.name}`}
                     >
                       <Icon name="trash" size={14} />
@@ -268,7 +332,7 @@ export function SuppliersEditor() {
           </tbody>
         </table>
       </div>
-      <Button size="sm" icon="plus" onClick={() => setRows((r) => [...r, { id: '', name: '', kind: '', origin: 'UAE', city: '', freightWeeks: 0.5, route: 'Road delivery', sample: false }])}>
+      <Button size="sm" icon="plus" onClick={() => setRows((r) => [...r, { id: '', name: '', kind: '', origin: 'UAE', city: '', freightWeeks: 0.5, freightText: '0.5', route: 'Road delivery', sample: false }])}>
         Add supplier
       </Button>
       <SaveBar dirty={dirty} errors={errors} onSave={save} onDiscard={() => setRows(init())} />
@@ -280,7 +344,6 @@ export function SuppliersEditor() {
 export function OptionsEditor() {
   const packOptions = useStore((s) => s.packOptions)
   const specs = useStore((s) => s.specs)
-  const applyConfig = useStore((s) => s.applyConfig)
   const toast = useStore((s) => s.toast)
   const [draft, setDraft] = useState<PackOptions>(() => JSON.parse(JSON.stringify(packOptions)))
   const [type, setType] = useState<PackTypeId>('pouch')
@@ -302,8 +365,17 @@ export function OptionsEditor() {
     setAdding((a) => ({ ...a, [key]: '' }))
   }
   const save = () => {
-    const changed = PACK_TYPES.flatMap((p) => p.options.filter((o) => !same(draft[p.id]?.[o.key], packOptions[p.id]?.[o.key])).map((o) => `${p.name} · ${o.label}`))
-    applyConfig({ packOptions: draft }, ['options'], 'app', `Materials & options: ${changed.join(', ')}`)
+    const changed = PACK_TYPES.flatMap((p) =>
+      p.options
+        .filter((o) => !same(draft[p.id]?.[o.key], packOptions[p.id]?.[o.key]))
+        .map((o) => {
+          const was = packOptions[p.id]?.[o.key] ?? []
+          const now = draft[p.id]?.[o.key] ?? []
+          const d = [...now.filter((x) => !was.includes(x)).map((x) => `+${x}`), ...was.filter((x) => !now.includes(x)).map((x) => `−${x}`)]
+          return `${p.name} · ${o.label} ${d.join(', ') || 'reordered'}`
+        }),
+    )
+    if (!commit({ packOptions: draft }, ['options'], 'app', `Materials & options: ${changed.join('; ')}`)) return
     toast('Materials and options saved')
   }
   return (
@@ -372,11 +444,10 @@ export function SpecsEditor() {
   const list = specs.filter((s) => !q || `${s.code} ${s.name} ${PACK_BY_ID[s.packType].name}`.toLowerCase().includes(q.toLowerCase()))
   const startNew = () => {
     const p = PACK_TYPES[0]
-    const n = specs.filter((s) => s.code.startsWith('SUP-')).length + 1
     setIsNew(true)
     setEdit({
       id: '',
-      code: `SUP-${String(n + 1).padStart(2, '0')}`,
+      code: nextCode(specs, p.id),
       name: '',
       packType: p.id,
       bus: bus[0] ? [bus[0].id] : [],
@@ -390,7 +461,7 @@ export function SpecsEditor() {
         { min: 25000, price: 0.9 },
       ],
       tooling: {},
-      validUntil: new Date(Date.now() + 180 * 864e5).toISOString().slice(0, 10),
+      validUntil: format(addDays(new Date(), 180), 'yyyy-MM-dd'),
       sample: false,
     })
   }
@@ -462,7 +533,6 @@ export function SpecsEditor() {
 type RateRow = { id: string; bands: { min: string; price: string }[]; flat: string; perColour: string; valid: string }
 export function RatesEditor() {
   const specs = useStore((s) => s.specs)
-  const applyConfig = useStore((s) => s.applyConfig)
   const toast = useStore((s) => s.toast)
   const [q, setQ] = useState('')
   const toRow = (s: Spec): RateRow => ({
@@ -475,7 +545,9 @@ export function RatesEditor() {
   const [rows, setRows] = useState<RateRow[]>(() => specs.map(toRow))
   const byId = Object.fromEntries(specs.map((s) => [s.id, s]))
   const errors: string[] = []
+  const warnings: string[] = []
   const rowErr: Record<string, string> = {}
+  const today = format(new Date(), 'yyyy-MM-dd')
   const parsed = rows.map((r) => {
     const s = byId[r.id]
     const bands: { min: number; price: number }[] = []
@@ -486,10 +558,15 @@ export function RatesEditor() {
       if (!b.min || !b.price) e ||= `band ${i + 1} needs a quantity and a price`
       else if (!(min > 0) || !(price > 0)) e ||= `band ${i + 1} needs numbers above 0`
       else if (bands.length && min <= bands[bands.length - 1].min) e ||= `band ${i + 1} must start above band ${i}`
-      else bands.push({ min, price })
+      else {
+        const prev = bands[bands.length - 1]
+        if (prev && price >= prev.price) warnings.push(`${s?.code}: band ${i + 1} price doesn't drop with volume (${prev.price} → ${price}). Is that right?`)
+        bands.push({ min, price })
+      }
     })
     if (!bands.length) e ||= 'needs at least one band'
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.valid)) e ||= 'needs a valid-until date'
+    else if (r.valid < today) warnings.push(`${s?.code}: rate card expired on ${fmtDate(r.valid)}. Prices still show, but it's worth renewing.`)
     if (e) {
       rowErr[r.id] = e
       errors.push(`${s?.code}: ${e}`)
@@ -507,7 +584,7 @@ export function RatesEditor() {
   const save = () => {
     const ids = new Set(changed.map((c) => c.id))
     const next = specs.map((s) => (ids.has(s.id) ? { ...(parsed.find((p) => p.id === s.id) as Spec), sample: false } : s))
-    applyConfig({ specs: next }, ['rates'], 'app', `Rate cards: ${changed.map((c) => c.code).join(', ')} updated`)
+    if (!commit({ specs: next }, ['rates'], 'app', `Rate cards: ${changed.map((c) => c.code).join(', ')} updated`)) return
     toast(`${changed.length} rate card${changed.length > 1 ? 's' : ''} saved`)
   }
   return (
@@ -587,7 +664,7 @@ export function RatesEditor() {
           </tbody>
         </table>
       </div>
-      <SaveBar dirty={dirty} errors={errors} onSave={save} onDiscard={() => setRows(specs.map(toRow))} note={`${specs.length} rate cards`} />
+      <SaveBar dirty={dirty} errors={errors} warnings={warnings} onSave={save} onDiscard={() => setRows(specs.map(toRow))} note={`${specs.length} rate cards`} />
     </div>
   )
 }
@@ -618,11 +695,17 @@ function Slider({ label, value, min, max, step, unit, onChange }: { label: strin
   )
 }
 
+/** a slider whose range and step come from the shared rules (the same ones the Excel upload checks) */
+function RuleSlider({ k, label, unit, d, setD }: { k: SKey; label: string; unit: string; d: Partial<Settings>; setD: (d: Partial<Settings>) => void }) {
+  const r = RULE[k]
+  return <Slider label={label} value={Number(d[k] ?? r.min)} min={r.min!} max={r.max!} step={r.step ?? 1} unit={unit} onChange={(v) => setD({ ...d, [k]: v })} />
+}
+
+const settingErrors = (d: Partial<Settings>) => (Object.keys(d) as SKey[]).map((k) => ruleError(RULE[k], d[k])).filter((x): x is string => !!x)
+
 function saveSettings(area: 'rules' | 'urgency' | 'service' | 'targets', label: string, d: Partial<Settings>, settings: Settings) {
-  const st = useStore.getState()
-  const diffs = (Object.keys(d) as SKey[]).filter((k) => d[k] !== settings[k]).map((k) => `${String(k)} ${settings[k]} → ${d[k]}`)
-  st.applyConfig({ settings: { ...settings, ...d } }, [area], 'app', `${label}: ${diffs.join(', ')}`)
-  st.toast(`${label} saved`)
+  if (!commit({ settings: { ...settings, ...d } }, [area], 'app', `${label}: ${settingsDiff(settings, d).join(', ')}`)) return
+  useStore.getState().toast(`${label} saved`)
 }
 
 export function RulesEditor() {
@@ -630,14 +713,20 @@ export function RulesEditor() {
   const [delta, setDelta] = useState(5)
   const tol = d.tolMm ?? 2, near = d.nearPct ?? 12
   const verdict = delta <= tol ? 'standard' : (delta / 150) * 100 <= near ? 'near' : 'custom'
+  const od = RULE.maxOptionDiffs
   return (
     <div className="ed">
       <div className="rules">
-        <Slider label="Counts as an exact match within" value={tol} min={0} max={10} step={1} unit="mm" onChange={(v) => setD({ ...d, tolMm: v })} />
-        <Slider label="Offer a switch to standard within" value={near} min={4} max={25} step={1} unit="%" onChange={(v) => setD({ ...d, nearPct: v })} />
+        <RuleSlider k="tolMm" label="Counts as an exact match within" unit="mm" d={d} setD={setD} />
+        <RuleSlider k="nearPct" label="Offer a switch to standard within" unit="%" d={d} setD={setD} />
         <div className="field">
           <span className="field__label">Materials or options that may differ and still offer a switch</span>
-          <Segmented value={String(d.maxOptionDiffs ?? 2)} onChange={(v) => setD({ ...d, maxOptionDiffs: Number(v) })} options={['0', '1', '2', '3'].map((x) => ({ value: x, label: x }))} label="Option differences" />
+          <Segmented
+            value={String(d.maxOptionDiffs ?? 2)}
+            onChange={(v) => setD({ ...d, maxOptionDiffs: Number(v) })}
+            options={Array.from({ length: od.max! - od.min! + 1 }, (_, i) => String(od.min! + i)).map((x) => ({ value: x, label: x }))}
+            label="Option differences"
+          />
         </div>
       </div>
       <div className={`try try--${verdict}`}>
@@ -653,7 +742,7 @@ export function RulesEditor() {
           {verdict === 'custom' && 'Not on the menu: goes to the quote queue.'}
         </div>
       </div>
-      <SaveBar dirty={dirty} errors={[]} onSave={() => saveSettings('rules', 'Matching rules', d, settings)} onDiscard={reset} />
+      <SaveBar dirty={dirty} errors={settingErrors(d)} onSave={() => saveSettings('rules', 'Matching rules', d, settings)} onDiscard={reset} />
     </div>
   )
 }
@@ -663,31 +752,40 @@ export function UrgencyEditor() {
   return (
     <div className="ed">
       <div className="rules">
-        <Slider label="New artwork adds (proofs and tooling)" value={d.newArtworkWeeks ?? 1} min={0} max={4} step={0.5} unit="wks" onChange={(v) => setD({ ...d, newArtworkWeeks: v })} />
-        <Slider label="Tight if spare time after delivery is under" value={d.tightBufferDays ?? 7} min={0} max={30} step={1} unit="days" onChange={(v) => setD({ ...d, tightBufferDays: v })} />
+        <RuleSlider k="newArtworkWeeks" label="New artwork adds (proofs and tooling)" unit="wks" d={d} setD={setD} />
+        <RuleSlider k="tightBufferDays" label="Tight if spare time after delivery is under" unit="days" d={d} setD={setD} />
       </div>
       <p className="ss__p">
         <b className="tone-urgent">Urgent</b> = needed before the earliest delivery. <b className="tone-near">Tight</b> = less than {d.tightBufferDays} days spare. <b className="tone-ok">Planned</b> = everything else.
         Supplier freight times are set under Suppliers.
       </p>
-      <SaveBar dirty={dirty} errors={[]} onSave={() => saveSettings('urgency', 'Lead time and urgency', d, settings)} onDiscard={reset} />
+      <SaveBar dirty={dirty} errors={settingErrors(d)} onSave={() => saveSettings('urgency', 'Lead time and urgency', d, settings)} onDiscard={reset} />
     </div>
   )
 }
 
 export function ServiceEditor() {
   const { settings, d, setD, dirty, reset } = useSettingsDraft(['slaDays', 'minutesPerQuote', 'baselineHours'])
+  const sla = RULE.slaDays
   return (
     <div className="ed">
       <div className="rules">
         <div className="field">
-          <span className="field__label">Reply to off-menu requests within (working days)</span>
-          <Segmented value={String(d.slaDays)} onChange={(v) => setD({ ...d, slaDays: Number(v) })} options={[1, 2, 3, 5].map((n) => ({ value: String(n), label: `${n} day${n > 1 ? 's' : ''}` }))} label="Response time" />
+          <NumberField
+            label="Reply to off-menu requests within (working days)"
+            value={Number(d.slaDays ?? sla.min)}
+            onChange={(v) => setD({ ...d, slaDays: v })}
+            min={sla.min}
+            max={sla.max}
+            step={1}
+            suffix={Number(d.slaDays) === 1 ? 'day' : 'days'}
+            hint={`${rangeText(sla)}. Use the arrow keys or drag the label.`}
+          />
         </div>
-        <Slider label="Time per manual quote" value={d.minutesPerQuote ?? 45} min={15} max={120} step={5} unit="min" onChange={(v) => setD({ ...d, minutesPerQuote: v })} />
-        <Slider label="Quoting time before Keyline" value={d.baselineHours ?? 15} min={5} max={40} step={1} unit="h/wk" onChange={(v) => setD({ ...d, baselineHours: v })} />
+        <RuleSlider k="minutesPerQuote" label="Time per manual quote" unit="min" d={d} setD={setD} />
+        <RuleSlider k="baselineHours" label="Quoting time before Keyline" unit="h/wk" d={d} setD={setD} />
       </div>
-      <SaveBar dirty={dirty} errors={[]} onSave={() => saveSettings('service', 'Procurement service', d, settings)} onDiscard={reset} />
+      <SaveBar dirty={dirty} errors={settingErrors(d)} onSave={() => saveSettings('service', 'Procurement service', d, settings)} onDiscard={reset} />
     </div>
   )
 }
@@ -695,7 +793,7 @@ export function ServiceEditor() {
 export function TargetsEditor() {
   const { settings, d, setD, dirty, reset } = useSettingsDraft(['targetReductionPct', 'targetDate'])
   const pct = d.targetReductionPct ?? 50
-  const errors = pct < 1 || pct > 95 ? ['The target must be between 1% and 95%.'] : !d.targetDate ? ['Pick a target date.'] : []
+  const errors = settingErrors(d)
   return (
     <div className="ed">
       <div className="brief">

@@ -1,4 +1,4 @@
-import { addBusinessDays, differenceInMinutes, differenceInSeconds, parseISO } from 'date-fns'
+import { differenceInMinutes, differenceInSeconds, parseISO } from 'date-fns'
 import { motion } from 'motion/react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Mat } from '../components/dieline/Mat'
@@ -8,7 +8,7 @@ import { HelpButton } from '../components/guide/Guide'
 import { Icon } from '../components/ui/Icon'
 import { Button, Chip, Eyebrow } from '../components/ui/ui'
 import { PACK_BY_ID } from '../data/catalog'
-import { fmtAED, fmtWeeks, leadFor } from '../lib/engine'
+import { dueOf, fmtAED, fmtWeeks, leadFor, leadFromParts } from '../lib/engine'
 import { download, poLine } from '../lib/erp'
 import { fmtDate, fmtDateTime, OUTCOME_LABEL, STATUS_LABEL, STATUS_TONE, URGENCY_LABEL } from '../lib/labels'
 import { useBUMap, useStore } from '../store/store'
@@ -43,9 +43,17 @@ export default function TicketPage() {
   const pt = PACK_BY_ID[t.draft.packType]
   const spec = specs.find((s) => s.id === (t.specId ?? t.closestSpecId))
   const supplier = suppliers.find((s) => s.id === (t.quote?.supplierId ?? spec?.supplierId))
-  const lead = spec ? leadFor(spec, supplier, t.draft.artwork, settings, parseISO(t.createdAt)) : undefined
+  // lead time comes from what the request stored (the quote, or the estimate when it was made),
+  // so a later change to freight or production times doesn't rewrite it
+  const created = parseISO(t.createdAt)
+  const current = spec ? leadFor(spec, supplier, t.draft.artwork, settings, created) : undefined
+  const lead = t.quote
+    ? leadFromParts(t.quote.leadParts ?? current?.parts ?? [{ label: 'Supplier lead time', weeks: t.quote.leadWeeks, tone: 'make' }], created, t.quote.leadWeeks)
+    : t.leadParts
+      ? leadFromParts(t.leadParts, created)
+      : current
   const up = t.quote ? fmtUnitPrice(t.quote.unit) : null
-  const due = addBusinessDays(parseISO(t.createdAt), settings.slaDays)
+  const due = dueOf(t, settings.slaDays)
   const secs = t.pricedAt ? differenceInSeconds(parseISO(t.pricedAt), parseISO(t.createdAt)) : 0
   const canOrder = t.status === 'priced' || t.status === 'quoted'
 

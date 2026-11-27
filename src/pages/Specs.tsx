@@ -8,6 +8,8 @@ import { Avatar, Button, Drawer, PageHeader, SampleTag } from '../components/ui/
 import { PACK_TYPES, isImport } from '../data/catalog'
 import type { BUId, PackTypeId, Spec } from '../data/types'
 import { fmtWeeks, leadFor, priceFor } from '../lib/engine'
+import { fmtDate } from '../lib/labels'
+import { nextCode } from '../lib/specs'
 import { useBUMap, useBUs, useStore } from '../store/store'
 import '../components/spec/spec.css'
 import './lists.css'
@@ -38,26 +40,33 @@ export default function Specs() {
   )
 
   const startNew = () => {
-    const base = specs.find((s) => s.packType === 'pouch')!
+    const base = specs.find((s) => s.packType === 'pouch') ?? specs[0]
+    if (!base) return
     setCreating({
       ...base,
       id: '',
-      code: 'SUP-06',
-      name: 'New pouch',
-      bus: role.kind === 'requester' ? [role.bu] : ['bmb'],
+      code: nextCode(specs, base.packType),
+      name: `New ${PACK_TYPES.find((p) => p.id === base.packType)?.noun ?? 'spec'}`,
+      bus: role.kind === 'requester' ? [role.bu] : BUS[0] ? [BUS[0].id] : [],
       dims: { ...base.dims },
       opts: { ...base.opts },
       bands: base.bands.map((b) => ({ ...b })),
+      tooling: { ...base.tooling },
       sample: false,
+      addedFrom: undefined,
     })
   }
+
+  // the header states what the rate cards actually say, not a fixed date
+  const valid = specs.map((s) => s.validUntil).filter(Boolean).sort()
+  const validText = !valid.length ? 'no rate cards yet' : valid[0] === valid[valid.length - 1] ? `rate cards valid to ${fmtDate(valid[0])}` : `rate cards valid to ${fmtDate(valid[0])} – ${fmtDate(valid[valid.length - 1])}`
 
   return (
     <div>
       <PageHeader
         eyebrow={
           <>
-            Agreed with suppliers · rate cards valid to 31 Mar 2027 <SampleTag />
+            Agreed with suppliers · {validText} {specs.some((s) => s.sample) && <SampleTag />}
           </>
         }
         title="Spec menu"
@@ -106,8 +115,9 @@ export default function Specs() {
         <div className="specgrid">
           {list.map((s) => {
             const p = priceFor(s, 0, 'repeat', s.colours)
-            const best = p.bandsAsUnits[p.bandsAsUnits.length - 1]
-            const up = fmtUnitPrice(best.unit)
+            // "from" is the lowest price on the card, whichever band it is in
+            const best = Math.min(...p.bandsAsUnits.map((b) => b.unit))
+            const up = fmtUnitPrice(best)
             const sup = suppliers.find((x) => x.id === s.supplierId)
             const lead = leadFor(s, sup, 'repeat', settings)
             return (

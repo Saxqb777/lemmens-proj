@@ -799,6 +799,36 @@ select.ed__in {
   color: var(--urgent);
   font-weight: 560;
 }
+.savebar__warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--near-ink);
+  font-weight: 540;
+}
+.ed__in.is-err {
+  border-color: var(--urgent);
+  background: var(--urgent-wash);
+}
+
+/* undo that can't run yet: looks disabled, but still explains itself when clicked */
+.btn.is-blocked {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.hist__blocked {
+  margin: 0 0 12px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--near-ink);
+}
+.hist__blocked svg {
+  flex: none;
+  margin-top: 2px;
+}
 
 /* history */
 .hist {

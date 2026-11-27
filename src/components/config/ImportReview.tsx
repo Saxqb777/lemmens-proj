@@ -53,17 +53,24 @@ export function ImportReview({ file, only, onClose }: { file: File; only?: AreaK
   }, [tickets])
 
   const plan: ImportPlan | null = useMemo(
-    () => (raw ? planImport(raw, cfg, { mode, only, ticketsByBU: counts.byBU, ticketsBySpec: counts.bySpec }) : null),
-    [raw, mode, only, counts, cfg],
+    () => (raw ? planImport(raw, cfg, { mode, only, ticketsByBU: counts.byBU, ticketsBySpec: counts.bySpec, tickets }) : null),
+    [raw, mode, only, counts, cfg, tickets],
   )
   const errors = plan?.issues.filter((i) => i.level === 'error') ?? []
   const warnings = plan?.issues.filter((i) => i.level === 'warning') ?? []
-  const listSheets = plan?.sheets.some((s) => ['Business units', 'Suppliers', 'Spec menu'].includes(s))
+  // Merge vs Replace matters wherever a sheet is a list: rows, or allowed values
+  const listSheets = plan?.sheets.some((s) => ['Business units', 'Suppliers', 'Spec menu', 'Materials & options'].includes(s))
+  const hasOptions = plan?.sheets.includes('Materials & options')
   const nChanges = plan?.changes.reduce((a, c) => a + c.added.length + c.updated.length + c.removed.length, 0) ?? 0
+  const nRemoved = plan?.changes.reduce((a, c) => a + c.removed.length, 0) ?? 0
 
   const apply = () => {
     if (!plan || errors.length || !nChanges) return
-    applyConfig(plan.next, plan.areas, 'excel', plan.summary)
+    const why = applyConfig(plan.next, plan.areas, 'excel', plan.summary)
+    if (why) {
+      toast(why, 'info')
+      return
+    }
     toast(`Configuration updated from ${file.name}`)
     onClose()
   }
@@ -105,7 +112,10 @@ export function ImportReview({ file, only, onClose }: { file: File; only?: AreaK
                 <div className="ir__mode">
                   <div>
                     <b>Rows that aren't in your file</b>
-                    <span>{mode === 'merge' ? 'Keep them. Your file adds and updates only.' : 'Remove them. Your file becomes the complete list.'}</span>
+                    <span>
+                      {mode === 'merge' ? 'Keep them. Your file adds and updates only.' : 'Remove them. Your file becomes the complete list.'}
+                      {hasOptions && (mode === 'merge' ? ' Allowed values are only added, never removed.' : ' For materials and options, each field in your file gets exactly the values listed.')}
+                    </span>
                   </div>
                   <Segmented
                     value={mode}
@@ -132,6 +142,7 @@ export function ImportReview({ file, only, onClose }: { file: File; only?: AreaK
                 ) : nChanges ? (
                   <span>
                     <b>Everything checks out.</b> {nChanges} change{nChanges > 1 ? 's' : ''} ready to apply
+                    {nRemoved ? `, including ${nRemoved} removal${nRemoved > 1 ? 's' : ''}` : ''}
                     {warnings.length ? `, with ${warnings.length} thing${warnings.length > 1 ? 's' : ''} worth a look` : ''}.
                   </span>
                 ) : (

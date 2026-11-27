@@ -133,6 +133,8 @@ export function LeadRuler({
   const x = (d: number) => Math.max(0, Math.min(1, d / span)) * 100
   let acc = 0
   const gap = differenceInCalendarDays(nb, lead.earliest)
+  // the wording follows the drawn lead time: a quoted lead can differ from the one the urgency was set on
+  const say: Urgency = gap < 0 ? 'urgent' : urgency === 'urgent' ? 'tight' : urgency
   const weeksTicks = Array.from({ length: Math.floor(span / 7) + 1 }, (_, i) => i * 7)
   return (
     <div className={`lead lead--${urgency} ${compact ? 'lead--compact' : ''}`}>
@@ -171,17 +173,17 @@ export function LeadRuler({
       {!compact && (
         <div className="lead__legend">
           <span className="lead__verdict">
-            {urgency === 'urgent' && (
+            {say === 'urgent' && (
               <>
                 <b>Urgent.</b> Needed {Math.abs(gap)} days before the earliest delivery ({format(lead.earliest, 'd MMM')}). Expediting costs extra and weakens our negotiating position.
               </>
             )}
-            {urgency === 'tight' && (
+            {say === 'tight' && (
               <>
                 <b>Tight.</b> Only {gap} days of buffer after the earliest delivery ({format(lead.earliest, 'd MMM')}).
               </>
             )}
-            {urgency === 'planned' && (
+            {say === 'planned' && (
               <>
                 <b>Planned.</b> {Math.floor(gap / 7) >= 1 ? `${Math.floor(gap / 7)} wk${gap >= 14 ? 's' : ''}` : `${gap} days`} of buffer after the earliest delivery ({format(lead.earliest, 'd MMM')}).
               </>

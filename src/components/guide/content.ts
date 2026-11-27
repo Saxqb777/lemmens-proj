@@ -1,9 +1,10 @@
-export type PageKey = 'request' | 'tickets' | 'ticket' | 'queue' | 'specs' | 'dashboard' | 'setup'
+export type PageKey = 'request' | 'tickets' | 'ticket' | 'queue' | 'specs' | 'dashboard' | 'config'
 
 export function pageKeyFor(pathname: string): PageKey {
   const [, a, b] = pathname.split('/')
   if (a === 'tickets') return b ? 'ticket' : 'tickets'
-  if (a === 'queue' || a === 'specs' || a === 'dashboard' || a === 'setup') return a
+  if (a === 'queue' || a === 'specs' || a === 'dashboard' || a === 'config') return a
+  if (a === 'setup') return 'config'
   return 'request'
 }
 
@@ -101,19 +102,19 @@ export const HELP: Record<PageKey, HelpPage> = {
     tip: 'Hover any bar to see the numbers. "Table" shows the data behind a chart.',
     flow: 'dashboard',
   },
-  setup: {
-    title: 'Setup',
-    purpose: "The checklist of what's needed to move from sample data to real data.",
-    who: 'Category Lead',
+  config: {
+    title: 'Configuration',
+    purpose: 'The settings Keyline runs on. Business units, people, suppliers, materials, packs, prices and rules all live here, and every page follows them.',
+    who: 'Category Lead (only procurement, in the live system)',
     whoTone: 'proc',
     can: [
-      "Review each area, and mark it confirmed once it's real.",
-      'Change the matching and urgency rules. The whole app follows.',
-      'Fill in the target % and date from the brief.',
-      'Reset the demo data before a presentation.',
+      'Edit any area in the app: tables and forms, with Save and Discard.',
+      'Or download the Excel workbook, already filled in, change it, and upload it back.',
+      'Every upload is checked row by row before anything changes. Problems show the sheet, row and column, with suggestions.',
+      'Every change is listed in Change history, and the last one can be undone.',
     ],
-    tip: 'Try the slider in "Matching rules" to see how a size difference gets classified.',
-    flow: 'setup',
+    tip: 'The workbook is the configuration itself. The same file sets up the live system.',
+    flow: 'config',
   },
 }
 
@@ -123,5 +124,5 @@ export const FLOW: { key: PageKey; label: string }[] = [
   { key: 'queue', label: 'Quote queue' },
   { key: 'specs', label: 'Spec menu' },
   { key: 'dashboard', label: 'Dashboard' },
-  { key: 'setup', label: 'Setup' },
+  { key: 'config', label: 'Configuration' },
 ]

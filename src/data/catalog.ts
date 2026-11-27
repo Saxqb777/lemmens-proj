@@ -1,10 +1,12 @@
-import type { BU, BUId, PackType, PackTypeId, Spec, Supplier } from './types'
+import type { BU, PackOptions, PackType, PackTypeId, Settings, Spec, Supplier } from './types'
 
 export const BUS: BU[] = [
   {
     id: 'alfoah',
     name: 'Al Foah',
     short: 'AF',
+    plant: 'AF01',
+    color: '#8a5428',
     what: 'Dates',
     erp: 'Infor',
     segment: 'snacking',
@@ -14,6 +16,8 @@ export const BUS: BU[] = [
     id: 'bmb',
     name: 'BMB',
     short: 'BM',
+    plant: 'BM01',
+    color: '#5d4396',
     what: 'Nuts, confectionery & sweets',
     erp: 'Epicor',
     segment: 'snacking',
@@ -23,6 +27,8 @@ export const BUS: BU[] = [
     id: 'aafb',
     name: 'AAFB',
     short: 'AA',
+    plant: 'AA10',
+    color: '#1f6fae',
     what: 'Water, juice, dairy & food',
     erp: 'SAP',
     segment: 'organised',
@@ -32,6 +38,8 @@ export const BUS: BU[] = [
     id: 'gm',
     name: 'Grand Mills',
     short: 'GM',
+    plant: 'GM20',
+    color: '#9a7a1c',
     what: 'Flour & animal feed',
     erp: 'SAP',
     segment: 'organised',
@@ -39,7 +47,10 @@ export const BUS: BU[] = [
   },
 ]
 
-export const BU_BY_ID = Object.fromEntries(BUS.map((b) => [b.id, b])) as Record<BUId, BU>
+/** sample BUs: the live list comes from the store (configuration) */
+export const ERPS = ['SAP', 'Infor', 'Epicor', 'Oracle', 'Microsoft Dynamics', 'Other']
+export const ORIGINS = ['UAE', 'GCC', 'Europe', 'Asia', 'Other import']
+export const BU_COLORS = ['#8a5428', '#5d4396', '#1f6fae', '#9a7a1c', '#2f7d6d', '#a2435f', '#4b5d8f', '#7a6a2a']
 
 export const LEAD_NAME = 'Category Lead · Packaging'
 
@@ -208,10 +219,10 @@ export const SUPPLIERS: Supplier[] = [
     id: 'C',
     name: 'Supplier C',
     kind: 'Rigid box maker',
-    origin: 'EU',
+    origin: 'Europe',
     city: 'France',
     freightWeeks: 5,
-    route: 'Sea · Le Havre → Khalifa Port + clearance',
+    route: 'Sea freight · Le Havre → Khalifa Port',
     sample: true,
   },
   {
@@ -666,9 +677,10 @@ export const SPECS: Spec[] = [
   }),
 ]
 
-export const DEFAULT_SETTINGS = {
+export const DEFAULT_SETTINGS: Settings = {
   tolMm: 2,
   nearPct: 12,
+  maxOptionDiffs: 2,
   minutesPerQuote: 45,
   baselineHours: 15,
   targetReductionPct: 50,
@@ -676,5 +688,10 @@ export const DEFAULT_SETTINGS = {
   slaDays: 2,
   tightBufferDays: 7,
   newArtworkWeeks: 1,
-  confirmed: { bus: true } as Record<string, boolean>,
 }
+
+export const DEFAULT_OPTIONS: PackOptions = Object.fromEntries(
+  PACK_TYPES.map((p) => [p.id, Object.fromEntries(p.options.map((o) => [o.key, [...o.options]]))]),
+) as PackOptions
+
+export const isImport = (s?: Pick<Supplier, 'origin'>) => !!s && s.origin !== 'UAE'

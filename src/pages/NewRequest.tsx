@@ -3,18 +3,20 @@ import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Mat, PackGlyph } from '../components/dieline/Mat'
-import { blankFor, DEFAULT_TYPE, examplesFor, fromSpec } from '../components/request/drafts'
+import { blankFor, defaultTypeFor, examplesFor, fromSpec } from '../components/request/drafts'
 import { Readout } from '../components/request/Readout'
 import { BandRuler, InkSwatches, LeadRuler, fmtUnitPrice } from '../components/request/Rulers'
 import { Icon } from '../components/ui/Icon'
 import { Button, NumberField, OptionPills, PageHeader, Segmented } from '../components/ui/ui'
-import { BUS, BU_BY_ID, PACK_BY_ID, PACK_TYPES } from '../data/catalog'
+import { PACK_TYPES } from '../data/catalog'
 import type { BUId, Diff, PackTypeId, RequestDraft } from '../data/types'
 import { applyFix, applyFixes, fmtAED, leadFor, matchRequest, priceFor, urgencyFor } from '../lib/engine'
-import { useStore } from '../store/store'
+import { useBUMap, useBUs, usePackType, useStore } from '../store/store'
 import './request.css'
 
 export default function NewRequest() {
+  const BU_BY_ID = useBUMap()
+  const BUS = useBUs()
   const role = useStore((s) => s.role)
   const specs = useStore((s) => s.specs)
   const suppliers = useStore((s) => s.suppliers)
@@ -24,11 +26,11 @@ export default function NewRequest() {
   const nav = useNavigate()
   const [params, setParams] = useSearchParams()
 
-  const roleBu: BUId = role.kind === 'requester' ? role.bu : 'bmb'
+  const roleBu: BUId = role.kind === 'requester' ? role.bu : (BUS.find((b) => b.id === 'bmb') ?? BUS[0])?.id ?? 'bmb'
   const [draft, setDraft] = useState<RequestDraft>(() => {
     const fromParam = specs.find((s) => s.id === params.get('spec'))
     if (fromParam) return fromSpec(fromParam, roleBu)
-    return blankFor(DEFAULT_TYPE[roleBu], roleBu, specs)
+    return blankFor(defaultTypeFor(roleBu, specs), roleBu, specs)
   })
   const [switched, setSwitched] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -36,7 +38,7 @@ export default function NewRequest() {
   // a role change resets the form to that BU
   useEffect(() => {
     if (role.kind === 'requester' && draft.bu !== role.bu) {
-      setDraft(blankFor(DEFAULT_TYPE[role.bu], role.bu, specs))
+      setDraft(blankFor(defaultTypeFor(role.bu, specs), role.bu, specs))
       setSwitched(false)
     }
   }, [role]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -50,7 +52,7 @@ export default function NewRequest() {
     }
   }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pt = PACK_BY_ID[draft.packType]
+  const pt = usePackType(draft.packType)
   const m = useMemo(() => matchRequest(draft, specs, settings), [draft, specs, settings])
   const ref = m.spec
   const supplier = suppliers.find((s) => s.id === ref?.supplierId)
@@ -110,7 +112,7 @@ export default function NewRequest() {
 
   const bu = BU_BY_ID[draft.bu]
   const up = price ? fmtUnitPrice(price.unit) : null
-  const examples = examplesFor(draft.bu)
+  const examples = examplesFor(draft.bu, specs)
 
   return (
     <div className="nr-page">

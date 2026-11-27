@@ -7,13 +7,12 @@ import { fmtUnitPrice } from '../components/request/Rulers'
 import { SpecEditor } from '../components/spec/SpecEditor'
 import { Icon } from '../components/ui/Icon'
 import { Avatar, Button, Drawer, PageHeader, Segmented } from '../components/ui/ui'
-import { BUS, BU_BY_ID, PACK_BY_ID, PACK_TYPES } from '../data/catalog'
+import { PACK_BY_ID, PACK_TYPES } from '../data/catalog'
 import type { BUId, Spec, Ticket } from '../data/types'
-import { BU_TONE } from '../lib/bu'
 import { dimsLabel, fmtAED } from '../lib/engine'
 import { fmtDate } from '../lib/labels'
 import { nextCode } from '../lib/specs'
-import { useStore } from '../store/store'
+import { useBUMap, useBUs, useStore } from '../store/store'
 import './dashboard.css'
 
 type Seg = 'all' | 'snacking' | 'organised'
@@ -27,6 +26,8 @@ const median = (a: number[]) => {
 }
 
 export default function Dashboard() {
+  const BU_BY_ID = useBUMap()
+  const BUS = useBUs()
   const tickets = useStore((s) => s.tickets)
   const specs = useStore((s) => s.specs)
   const settings = useStore((s) => s.settings)
@@ -139,7 +140,7 @@ export default function Dashboard() {
       perBU,
       gaps,
     }
-  }, [tickets, specs, settings, seg])
+  }, [tickets, specs, settings, seg, BUS, BU_BY_ID])
 
   const onTrack = d.reduction >= settings.targetReductionPct
 
@@ -329,7 +330,7 @@ export default function Dashboard() {
               rows={d.perBU.map((r) => ({
                 label: (
                   <span className="bulabel">
-                    <Avatar text={r.bu.short} tone={BU_TONE[r.bu.id]} /> {r.bu.name}
+                    <Avatar text={r.bu.short} tone={BU_BY_ID[r.bu.id].color} /> {r.bu.name}
                   </span>
                 ),
                 value: Math.round(r.self * 100),
@@ -366,7 +367,7 @@ export default function Dashboard() {
               rows={d.perBU.map((r) => ({
                 label: (
                   <span className="bulabel">
-                    <Avatar text={r.bu.short} tone={BU_TONE[r.bu.id]} /> {r.bu.name}
+                    <Avatar text={r.bu.short} tone={BU_BY_ID[r.bu.id].color} /> {r.bu.name}
                   </span>
                 ),
                 parts: r.urg,

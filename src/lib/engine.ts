@@ -1,5 +1,5 @@
 import { addDays, differenceInCalendarDays, parseISO } from 'date-fns'
-import { PACK_BY_ID } from '../data/catalog'
+import { PACK_BY_ID, isImport } from '../data/catalog'
 import type {
   Diff,
   MatchResult,
@@ -82,7 +82,7 @@ function compare(draft: RequestDraft, spec: Spec, st: Settings): Scored {
     score += 0.1
   }
 
-  if (optMiss > 2) near = false
+  if (optMiss > st.maxOptionDiffs) near = false
   const material = diffs.filter((d) => d.kind !== 'qty').length
   if (material > 3) near = false
 
@@ -190,7 +190,7 @@ export function leadFor(spec: Spec, supplier: Supplier | undefined, artwork: 're
   if (artwork === 'new') parts.push({ label: 'Artwork & proof', weeks: st.newArtworkWeeks, tone: 'art' })
   parts.push({ label: 'Production', weeks: spec.productionWeeks, tone: 'make' })
   const fw = supplier?.freightWeeks ?? 0.5
-  parts.push({ label: supplier?.origin === 'EU' ? 'Sea freight · Le Havre → Khalifa' : 'Delivery', weeks: fw, tone: 'ship' })
+  parts.push({ label: isImport(supplier) ? supplier?.route || `Freight from ${supplier?.origin}` : 'Delivery', weeks: fw, tone: 'ship' })
   const weeks = parts.reduce((a, p) => a + p.weeks, 0)
   return { weeks, parts, earliest: addDays(from, Math.round(weeks * 7)) }
 }

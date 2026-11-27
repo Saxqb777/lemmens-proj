@@ -7,14 +7,15 @@ import { SpecSheet } from '../components/ticket/SpecSheet'
 import { HelpButton } from '../components/guide/Guide'
 import { Icon } from '../components/ui/Icon'
 import { Button, Chip, Eyebrow } from '../components/ui/ui'
-import { BU_BY_ID, PACK_BY_ID } from '../data/catalog'
+import { PACK_BY_ID } from '../data/catalog'
 import { fmtAED, fmtWeeks, leadFor } from '../lib/engine'
 import { download, poLine } from '../lib/erp'
 import { fmtDate, fmtDateTime, OUTCOME_LABEL, STATUS_LABEL, STATUS_TONE, URGENCY_LABEL } from '../lib/labels'
-import { useStore } from '../store/store'
+import { useBUMap, useStore } from '../store/store'
 import '../components/ticket/ticket.css'
 
 export default function TicketPage() {
+  const BU_BY_ID = useBUMap()
   const { id } = useParams()
   const [params] = useSearchParams()
   const isNew = params.get('new') === '1'
@@ -49,7 +50,7 @@ export default function TicketPage() {
   const canOrder = t.status === 'priced' || t.status === 'quoted'
 
   const raisePO = () => {
-    const line = poLine(t, specs.find((s) => s.id === t.specId), supplier)
+    const line = poLine(t, specs.find((s) => s.id === t.specId), supplier, bu)
     download(line.filename, line.csv)
     if (canOrder) order(t.id)
     toast(`PO line exported for ${line.erp} · ${line.filename}`)

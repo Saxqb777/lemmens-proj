@@ -31,7 +31,7 @@ export function Chip({ tone = 'ink', children, dot = true }: { tone?: 'ok' | 'cy
   )
 }
 
-export function SampleTag({ title = 'Sample data — replace with your agreed figures in Setup' }: { title?: string }) {
+export function SampleTag({ title = 'Sample data — replace it with your own figures in Configuration' }: { title?: string }) {
   return (
     <span className="sample" title={title}>
       Sample

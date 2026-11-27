@@ -1,14 +1,20 @@
-export type BUId = 'alfoah' | 'bmb' | 'aafb' | 'gm'
-export type ERP = 'Infor' | 'Epicor' | 'SAP'
+/** business units are configuration, so ids are plain strings */
+export type BUId = string
+export type ERP = string
 
 export interface BU {
   id: BUId
   name: string
+  /** short code, also the key in the Excel template */
   short: string
   what: string
   erp: ERP
+  /** plant / site code written on PO lines */
+  plant: string
+  /** how this BU requests today: snacking = informal, organised = structured */
   segment: 'snacking' | 'organised'
   requesters: string[]
+  color: string
 }
 
 export type PackTypeId = 'pouch' | 'flowwrap' | 'carton' | 'rigid' | 'tray' | 'label' | 'shipper'
@@ -70,7 +76,8 @@ export interface Supplier {
   id: string
   name: string
   kind: string
-  origin: 'UAE' | 'EU'
+  /** 'UAE' means local delivery; anything else is an import */
+  origin: string
   city: string
   freightWeeks: number
   route: string
@@ -168,7 +175,25 @@ export interface Settings {
   slaDays: number
   tightBufferDays: number
   newArtworkWeeks: number
-  confirmed: Record<string, boolean>
+  maxOptionDiffs: number
+}
+
+/** allowed values for each option field, per pack type */
+export type PackOptions = Record<PackTypeId, Record<string, string[]>>
+
+export type AreaKey = 'bus' | 'suppliers' | 'options' | 'specs' | 'rates' | 'rules' | 'urgency' | 'service' | 'targets'
+
+export interface AreaMeta {
+  source: 'sample' | 'app' | 'excel'
+  at?: string
+}
+
+export interface ConfigLogEntry {
+  id: number
+  at: string
+  areas: AreaKey[]
+  method: 'app' | 'excel' | 'undo' | 'reset'
+  summary: string
 }
 
 export type Role = { kind: 'requester'; bu: BUId } | { kind: 'lead' }

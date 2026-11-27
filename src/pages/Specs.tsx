@@ -5,15 +5,16 @@ import { fmtUnitPrice } from '../components/request/Rulers'
 import { SpecEditor } from '../components/spec/SpecEditor'
 import { Icon } from '../components/ui/Icon'
 import { Avatar, Button, Drawer, PageHeader, SampleTag } from '../components/ui/ui'
-import { BUS, BU_BY_ID, PACK_TYPES } from '../data/catalog'
+import { PACK_TYPES, isImport } from '../data/catalog'
 import type { BUId, PackTypeId, Spec } from '../data/types'
-import { BU_TONE } from '../lib/bu'
 import { fmtWeeks, leadFor, priceFor } from '../lib/engine'
-import { useStore } from '../store/store'
+import { useBUMap, useBUs, useStore } from '../store/store'
 import '../components/spec/spec.css'
 import './lists.css'
 
 export default function Specs() {
+  const BU_BY_ID = useBUMap()
+  const BUS = useBUs()
   const specs = useStore((s) => s.specs)
   const suppliers = useStore((s) => s.suppliers)
   const settings = useStore((s) => s.settings)
@@ -132,12 +133,12 @@ export default function Specs() {
                       </b>
                     </div>
                     <span className="sc__lead">
-                      <Icon name={sup?.origin === 'EU' ? 'ship' : 'truck'} size={13} />
+                      <Icon name={isImport(sup) ? 'ship' : 'truck'} size={13} />
                       {fmtWeeks(lead.weeks)}
                     </span>
                     <span className="sc__bus">
                       {s.bus.map((b) => (
-                        <Avatar key={b} text={BU_BY_ID[b].short} tone={BU_TONE[b]} />
+                        <Avatar key={b} text={BU_BY_ID[b].short} tone={BU_BY_ID[b].color} />
                       ))}
                     </span>
                   </div>

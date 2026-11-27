@@ -5,12 +5,11 @@ import { PackGlyph } from '../components/dieline/Mat'
 import { fmtUnitPrice } from '../components/request/Rulers'
 import { Icon } from '../components/ui/Icon'
 import { Avatar, Button, Chip, PageHeader, Segmented } from '../components/ui/ui'
-import { BUS, BU_BY_ID, PACK_BY_ID } from '../data/catalog'
+import { PACK_BY_ID } from '../data/catalog'
 import type { BUId, Ticket } from '../data/types'
-import { BU_TONE } from '../lib/bu'
 import { dimsLabel, fmtInt } from '../lib/engine'
 import { ago, fmtDay, STATUS_LABEL, STATUS_TONE, URGENCY_LABEL } from '../lib/labels'
-import { useStore } from '../store/store'
+import { useBUMap, useBUs, useStore } from '../store/store'
 import './lists.css'
 
 type Filter = 'all' | 'open' | 'priced' | 'review' | 'ordered'
@@ -23,6 +22,8 @@ const match = (t: Ticket, f: Filter) =>
   (f === 'ordered' && (t.status === 'ordered' || t.status === 'delivered'))
 
 export default function Tickets() {
+  const BU_BY_ID = useBUMap()
+  const BUS = useBUs()
   const role = useStore((s) => s.role)
   const all = useStore((s) => s.tickets)
   const nav = useNavigate()
@@ -129,7 +130,7 @@ export default function Tickets() {
               <span className="row__main">
                 <span className="row__title">
                   {t.draft.product}
-                  {role.kind === 'lead' && <Avatar text={BU_BY_ID[t.draft.bu].short} tone={BU_TONE[t.draft.bu]} />}
+                  {role.kind === 'lead' && <Avatar text={BU_BY_ID[t.draft.bu].short} tone={BU_BY_ID[t.draft.bu].color} />}
                 </span>
                 <span className="row__sub">
                   <span className="mono row__id">{t.id}</span> · {pt.name} · {dimsLabel(t.draft.packType, t.draft.dims)} · {fmtInt(t.draft.qty)}

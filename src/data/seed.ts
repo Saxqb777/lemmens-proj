@@ -1,6 +1,6 @@
 import { addDays, addHours, addMinutes, addSeconds, formatISO, startOfDay, subDays } from 'date-fns'
-import { BU_BY_ID, BUS, LEAD_NAME, PACK_BY_ID } from './catalog'
-import type { BUId, RequestDraft, Settings, Spec, Supplier, Ticket, TicketEvent } from './types'
+import { BUS, LEAD_NAME, PACK_BY_ID } from './catalog'
+import type { BU, BUId, RequestDraft, Settings, Spec, Supplier, Ticket, TicketEvent } from './types'
 import { applyFixes, dimsLabel, leadFor, matchRequest, priceFor, urgencyFor } from '../lib/engine'
 
 function mulberry32(a: number) {
@@ -57,7 +57,8 @@ const CLUSTERS: { bu: BUId; product: string; base: string; dims: Record<string, 
 const iso = (d: Date) => formatISO(d)
 const isoDate = (d: Date) => formatISO(d, { representation: 'date' })
 
-export function seedTickets(specs: Spec[], suppliers: Supplier[], st: Settings, now = new Date()): Ticket[] {
+export function seedTickets(specs: Spec[], suppliers: Supplier[], st: Settings, bus: BU[] = BUS, now = new Date()): Ticket[] {
+  const BU_BY_ID = Object.fromEntries(bus.map((b) => [b.id, b])) as Record<BUId, BU>
   const rnd = mulberry32(20261127)
   const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)]
   const between = (a: number, b: number) => a + rnd() * (b - a)
@@ -69,8 +70,8 @@ export function seedTickets(specs: Spec[], suppliers: Supplier[], st: Settings, 
   const workTime = (day: Date) => addMinutes(addHours(startOfDay(day), 8), Math.floor(between(0, 9 * 60)))
 
   for (let w = 0; w < WEEKS; w++) {
-    for (const bu of BUS) {
-      const [lo, hi] = VOLUME[bu.id]
+    for (const bu of bus) {
+      const [lo, hi] = VOLUME[bu.id] ?? [2, 3]
       const n = Math.round(between(lo, hi))
       const buSpecs = specs.filter((s) => s.bus.includes(bu.id))
       for (let i = 0; i < n; i++) {

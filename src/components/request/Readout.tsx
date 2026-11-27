@@ -1,5 +1,6 @@
 import { format } from 'date-fns'
 import { AnimatePresence, motion } from 'motion/react'
+import { isImport } from '../../data/catalog'
 import type { Diff, MatchResult, RequestDraft, Supplier, Urgency } from '../../data/types'
 import { fmtAED, fmtInt, fmtWeeks, type LeadInfo, type PriceInfo } from '../../lib/engine'
 import { URGENCY_LABEL } from '../../lib/labels'
@@ -110,7 +111,7 @@ export function Readout({
               <span className="ro__k">Supplier</span>
               <span className="ro__v">
                 {supplier?.name}
-                {supplier?.origin === 'EU' && <Icon name="ship" size={13} />}
+                {isImport(supplier) && <Icon name="ship" size={13} />}
               </span>
             </div>
           </div>

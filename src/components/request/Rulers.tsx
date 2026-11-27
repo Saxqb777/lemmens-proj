@@ -156,7 +156,7 @@ export function LeadRuler({
             >
               {!compact && (
                 <span className="lead__partlabel">
-                  {p.tone === 'ship' && <Icon name={p.label.startsWith('Sea') ? 'ship' : 'truck'} size={12} />}
+                  {p.tone === 'ship' && <Icon name={p.label === 'Delivery' ? 'truck' : 'ship'} size={12} />}
                   {p.label}
                 </span>
               )}

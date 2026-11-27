@@ -1,29 +1,30 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BUS, PACK_BY_ID, PACK_TYPES } from '../../data/catalog'
+import { DEFAULT_OPTIONS, PACK_BY_ID, PACK_TYPES } from '../../data/catalog'
 import type { BUId, PackTypeId, Spec } from '../../data/types'
 import { fmtAED, fmtInt, fmtWeeks, leadFor, priceFor } from '../../lib/engine'
 import { fmtDate } from '../../lib/labels'
-import { useStore } from '../../store/store'
+import { usePackType, useStore } from '../../store/store'
 import { Mat } from '../dieline/Mat'
 import { fmtUnitPrice, InkSwatches } from '../request/Rulers'
 import { Button, Eyebrow, NumberField, OptionPills, SampleTag } from '../ui/ui'
 import './spec.css'
 
-export function SpecEditor({ spec, isNew, onDone }: { spec: Spec; isNew?: boolean; onDone: () => void }) {
+export function SpecEditor({ spec, isNew, onDone, admin }: { spec: Spec; isNew?: boolean; onDone: () => void; admin?: boolean }) {
   const role = useStore((s) => s.role)
   const suppliers = useStore((s) => s.suppliers)
   const settings = useStore((s) => s.settings)
   const tickets = useStore((s) => s.tickets)
-  const updateSpec = useStore((s) => s.updateSpec)
-  const addSpec = useStore((s) => s.addSpec)
-  const removeSpec = useStore((s) => s.removeSpec)
+  const specs = useStore((s) => s.specs)
+  const BUS = useStore((s) => s.bus)
+  const packOptions = useStore((s) => s.packOptions)
+  const applyConfig = useStore((s) => s.applyConfig)
   const toast = useStore((s) => s.toast)
   const nav = useNavigate()
-  const canEdit = role.kind === 'lead'
+  const canEdit = role.kind === 'lead' || !!admin
   const [s, setS] = useState<Spec>(() => ({ ...spec, dims: { ...spec.dims }, opts: { ...spec.opts }, bands: spec.bands.map((b) => ({ ...b })), bus: [...spec.bus] }))
   const [editing, setEditing] = useState(!!isNew)
-  const pt = PACK_BY_ID[s.packType]
+  const pt = usePackType(s.packType)
   const sup = suppliers.find((x) => x.id === s.supplierId)
   const lead = leadFor(s, sup, 'repeat', settings)
   const used = tickets.filter((t) => t.specId === spec.id)
@@ -31,11 +32,12 @@ export function SpecEditor({ spec, isNew, onDone }: { spec: Spec; isNew?: boolea
 
   const setType = (t: PackTypeId) => {
     const p = PACK_BY_ID[t]
+    const lists = packOptions[t] ?? DEFAULT_OPTIONS[t]
     setS((x) => ({
       ...x,
       packType: t,
       dims: Object.fromEntries(p.dims.map((d) => [d.key, Math.round((d.min + d.max) / 3)])),
-      opts: Object.fromEntries(p.options.map((o) => [o.key, o.options[0]])),
+      opts: Object.fromEntries(p.options.map((o) => [o.key, (lists[o.key] ?? o.options)[0]])),
       colours: Math.min(4, p.maxColours),
       gsm: t === 'flowwrap' ? 38 : undefined,
     }))
@@ -43,8 +45,12 @@ export function SpecEditor({ spec, isNew, onDone }: { spec: Spec; isNew?: boolea
 
   const save = () => {
     const clean = { ...s, code: s.code.trim().toUpperCase(), id: isNew ? s.code.trim().toUpperCase() : s.id, sample: false }
-    if (isNew) addSpec(clean)
-    else updateSpec(spec.id, clean)
+    if (isNew && specs.some((x) => x.code === clean.code)) {
+      toast(`${clean.code} already exists — pick another code`, 'info')
+      return
+    }
+    const next = isNew ? [...specs, clean] : specs.map((x) => (x.id === spec.id ? clean : x))
+    applyConfig({ specs: next }, ['specs', 'rates'], 'app', isNew ? `Added ${clean.code} · ${clean.name}` : `Edited ${clean.code} · ${clean.name}`)
     toast(isNew ? `${clean.code} added to the spec menu` : `${clean.code} updated`)
     onDone()
   }
@@ -285,7 +291,7 @@ export function SpecEditor({ spec, isNew, onDone }: { spec: Spec; isNew?: boolea
                 variant="ghost"
                 icon="trash"
                 onClick={() => {
-                  removeSpec(spec.id)
+                  applyConfig({ specs: specs.filter((x) => x.id !== spec.id) }, ['specs', 'rates'], 'app', `Removed ${spec.code} · ${spec.name}`)
                   toast(`${spec.code} removed from the menu`, 'info')
                   onDone()
                 }}

@@ -4,11 +4,20 @@ import type { BUId, PackTypeId, RequestDraft, Spec } from '../../data/types'
 
 const inWeeks = (n: number) => format(addWeeks(new Date(), n), 'yyyy-MM-dd')
 
-export const DEFAULT_TYPE: Record<BUId, PackTypeId> = {
+const DEFAULT_TYPE: Record<string, PackTypeId> = {
   alfoah: 'tray',
   bmb: 'pouch',
   aafb: 'label',
   gm: 'pouch',
+}
+
+/** a BU's usual pack type: preset for the sample BUs, otherwise its most common spec */
+export function defaultTypeFor(bu: BUId, specs: Spec[]): PackTypeId {
+  const own = specs.filter((s) => s.bus.includes(bu))
+  if (DEFAULT_TYPE[bu] && own.some((s) => s.packType === DEFAULT_TYPE[bu])) return DEFAULT_TYPE[bu]
+  const counts = new Map<PackTypeId, number>()
+  for (const s of own) counts.set(s.packType, (counts.get(s.packType) ?? 0) + 1)
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? DEFAULT_TYPE[bu] ?? 'pouch'
 }
 
 export function fromSpec(spec: Spec, bu: BUId, product = ''): RequestDraft {
@@ -54,7 +63,39 @@ export interface Example {
 
 const bySpec = (specs: Spec[], code: string) => specs.find((s) => s.code === code) ?? specs[0]
 
-export function examplesFor(bu: BUId): Example[] {
+/** examples for a BU without presets: built from its own specs */
+function genericExamples(bu: BUId, specs: Spec[]): Example[] {
+  const base = specs.find((s) => s.bus.includes(bu)) ?? specs[0]
+  if (!base) return []
+  const pt = PACK_BY_ID[base.packType]
+  const k = pt.dims[0].key
+  return [
+    { key: 'exact', label: 'Exact match', hint: `${base.name}, standard size`, make: () => ({ ...fromSpec(base, bu, base.name), needBy: inWeeks(Math.ceil(base.productionWeeks + 5)) }) },
+    {
+      key: 'near',
+      label: 'Close to standard',
+      hint: `${pt.dims[0].label} 6 mm bigger`,
+      make: () => {
+        const d = fromSpec(base, bu, base.name)
+        return { ...d, dims: { ...d.dims, [k]: d.dims[k] + 6 } }
+      },
+    },
+    {
+      key: 'new',
+      label: 'Something new',
+      hint: 'A bigger size, new artwork',
+      make: () => {
+        const d = fromSpec(base, bu, `${base.name} · new size`)
+        return { ...d, dims: Object.fromEntries(Object.entries(d.dims).map(([kk, v]) => [kk, Math.round(v * 1.2)])), artwork: 'new' }
+      },
+    },
+  ]
+}
+
+export function examplesFor(bu: BUId, specs: Spec[] = []): Example[] {
+  const PRESET = ['alfoah', 'bmb', 'aafb', 'gm']
+  const presetCodes: Record<string, string> = { alfoah: 'TRY-01', bmb: 'SUP-02', aafb: 'LBL-03', gm: 'SUP-05' }
+  if (!PRESET.includes(bu) || (specs.length && !specs.some((s) => s.code === presetCodes[bu]))) return genericExamples(bu, specs)
   if (bu === 'alfoah')
     return [
       {

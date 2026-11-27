@@ -1,8 +1,8 @@
 import { Command } from 'cmdk'
 import { AnimatePresence, motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
-import { BUS, BU_BY_ID, PACK_BY_ID } from '../../data/catalog'
-import { useStore } from '../../store/store'
+import { PACK_BY_ID } from '../../data/catalog'
+import { useBUMap, useBUs, useStore } from '../../store/store'
 import { STATUS_LABEL } from '../../lib/labels'
 import { Icon } from '../ui/Icon'
 
@@ -13,6 +13,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const setRole = useStore((s) => s.setRole)
   const reset = useStore((s) => s.reset)
   const toast = useStore((s) => s.toast)
+  const bus = useBUs()
+  const BU_BY_ID = useBUMap()
   const go = (to: string) => {
     nav(to)
     onClose()
@@ -48,18 +50,18 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                   <Command.Item onSelect={() => go('/dashboard')}>
                     <Icon name="chart" /> Dashboard
                   </Command.Item>
-                  <Command.Item onSelect={() => go('/setup')}>
-                    <Icon name="setup" /> Setup
+                  <Command.Item value="configuration setup settings excel template upload" onSelect={() => go('/config')}>
+                    <Icon name="setup" /> Configuration
                   </Command.Item>
                 </Command.Group>
                 <Command.Group heading="View as">
-                  {BUS.map((b) => (
+                  {bus.map((b) => (
                     <Command.Item
                       key={b.id}
                       value={`view as ${b.name} ${b.what}`}
                       onSelect={() => {
                         setRole({ kind: 'requester', bu: b.id })
-                        toast(`Viewing as ${b.requesters[0]} — ${b.name}`, 'info')
+                        toast(`Viewing as ${b.requesters[0] ?? b.name + ' requester'} — ${b.name}`, 'info')
                         go('/request')
                       }}
                     >

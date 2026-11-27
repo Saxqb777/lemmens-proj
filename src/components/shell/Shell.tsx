@@ -1,10 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { BUS, BU_BY_ID, LEAD_NAME } from '../../data/catalog'
-import type { Role } from '../../data/types'
-import { BU_TONE } from '../../lib/bu'
-import { useStore } from '../../store/store'
+import { LEAD_NAME } from '../../data/catalog'
+import type { BU, Role } from '../../data/types'
+import { AREAS, useBUs, useStore } from '../../store/store'
 import { Icon, RegMark, type IconName } from '../ui/Icon'
 import { Avatar } from '../ui/ui'
 import { CommandPalette } from './CommandPalette'
@@ -22,13 +21,12 @@ function NavItem({ to, icon, label, badge, end }: { to: string; icon: IconName; 
   )
 }
 
-const SETUP_KEYS = ['bus', 'specs', 'rates', 'lead', 'rules', 'urgency', 'sla', 'targets', 'erp']
 
 export function Shell() {
   const role = useStore((s) => s.role)
   const tickets = useStore((s) => s.tickets)
   const specs = useStore((s) => s.specs)
-  const confirmed = useStore((s) => s.settings.confirmed)
+  const meta = useStore((s) => s.configMeta)
   const [cmd, setCmd] = useState(false)
   const [menu, setMenu] = useState(false)
   const loc = useLocation()
@@ -53,7 +51,7 @@ export function Shell() {
 
   const queue = tickets.filter((t) => t.status === 'review').length
   const mine = role.kind === 'requester' ? tickets.filter((t) => t.draft.bu === role.bu && (t.status === 'review' || t.status === 'quoted' || t.status === 'priced')).length : 0
-  const done = SETUP_KEYS.filter((k) => confirmed[k]).length
+  const done = AREAS.filter((k) => meta[k]?.source !== 'sample').length
 
   return (
     <div className={`app ${menu ? 'menu-open' : ''}`}>
@@ -84,7 +82,7 @@ export function Shell() {
           <NavItem to="/specs" icon="menu" label="Spec menu" badge={specs.length} />
           <div className="nav__group">Overview</div>
           <NavItem to="/dashboard" icon="chart" label="Dashboard" />
-          <NavItem to="/setup" icon="setup" label="Setup" badge={`${done}/${SETUP_KEYS.length}`} />
+          <NavItem to="/config" icon="setup" label="Configuration" badge={`${done}/${AREAS.length}`} />
         </nav>
 
         <TourLauncher />
@@ -93,7 +91,7 @@ export function Shell() {
 
         <div className="side__note">
           <span className="sample">Sample</span>
-          <p>Prices, suppliers and lead times are sample figures. Replace them in Setup.</p>
+          <p>Business units, suppliers, packs and prices are sample figures. Replace them in Configuration.</p>
         </div>
 
         <RoleSwitcher role={role} />
@@ -132,13 +130,15 @@ export function Shell() {
   )
 }
 
-function roleLabel(r: Role) {
+function roleLabel(r: Role, bus: BU[]) {
   if (r.kind === 'lead') return { name: LEAD_NAME.split(' · ')[0], sub: 'Packaging procurement', av: 'CL', tone: '#131719' }
-  const bu = BU_BY_ID[r.bu]
-  return { name: bu.requesters[0], sub: `${bu.name} · ${bu.erp}`, av: bu.short, tone: BU_TONE[bu.id] }
+  const bu = bus.find((b) => b.id === r.bu) ?? bus[0]
+  if (!bu) return { name: 'Requester', sub: '', av: '··', tone: '#82898c' }
+  return { name: bu.requesters[0] ?? `${bu.name} requester`, sub: `${bu.name} · ${bu.erp}`, av: bu.short, tone: bu.color }
 }
 
 function RoleSwitcher({ role }: { role: Role }) {
+  const bus = useBUs()
   const setRole = useStore((s) => s.setRole)
   const toast = useStore((s) => s.toast)
   const nav = useNavigate()
@@ -155,11 +155,11 @@ function RoleSwitcher({ role }: { role: Role }) {
       document.removeEventListener('keydown', k)
     }
   }, [open])
-  const cur = roleLabel(role)
+  const cur = roleLabel(role, bus)
   const choose = (r: Role) => {
     setRole(r)
     setOpen(false)
-    const l = roleLabel(r)
+    const l = roleLabel(r, bus)
     toast(`Viewing as ${l.name} — ${l.sub}`, 'info')
     nav(r.kind === 'lead' ? '/queue' : '/request')
   }
@@ -185,11 +185,11 @@ function RoleSwitcher({ role }: { role: Role }) {
             transition={{ duration: 0.16 }}
           >
             <div className="role__head mono">Request as a business unit</div>
-            {BUS.map((b) => {
+            {bus.map((b) => {
               const on = role.kind === 'requester' && role.bu === b.id
               return (
                 <button key={b.id} role="menuitem" className={`role__opt ${on ? 'is-on' : ''}`} onClick={() => choose({ kind: 'requester', bu: b.id })}>
-                  <Avatar text={b.short} tone={BU_TONE[b.id]} />
+                  <Avatar text={b.short} tone={b.color} />
                   <span className="role__text">
                     <span className="role__name">
                       {b.name} <span className={`role__seg role__seg--${b.segment}`}>{b.segment}</span>

@@ -209,19 +209,19 @@ export const STEPS: TourStep[] = [
     },
   },
   {
-    id: 'setup',
-    page: 'setup',
-    title: 'What we need from you',
-    body: 'Everything here runs on sample figures. Setup is the checklist to make it real, including the % and date left blank in the brief.',
-    target: '#s-targets',
+    id: 'config',
+    page: 'config',
+    title: 'Your configuration',
+    body: "Everything Keyline runs on lives here: business units, people, suppliers, materials, packs, prices, rules and the targets from the brief. Edit it in the app, or download one Excel file, fill it in and upload it. Keyline checks every row first.",
+    target: '.cfg-hero',
     go: async (c) => {
       asLead()
-      await c.goto('/setup')
+      await c.goto('/config')
     },
   },
   {
     id: 'done',
-    page: 'setup',
+    page: 'config',
     title: "That's Keyline",
     body: 'Structured intake, instant prices for standard packs, a short queue for the rest, and the numbers to prove it. Restart the tour any time from the sidebar, or press ? on any page for help.',
     go: async () => {},

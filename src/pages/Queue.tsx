@@ -7,16 +7,16 @@ import { fmtUnitPrice } from '../components/request/Rulers'
 import { SpecSheet } from '../components/ticket/SpecSheet'
 import { Icon, RegMark } from '../components/ui/Icon'
 import { Avatar, Button, Chip, PageHeader } from '../components/ui/ui'
-import { BU_BY_ID, PACK_BY_ID } from '../data/catalog'
+import { PACK_BY_ID } from '../data/catalog'
 import type { Ticket } from '../data/types'
 import { nextCode } from '../lib/specs'
-import { BU_TONE } from '../lib/bu'
 import { dimsLabel, fmtAED, fmtInt, leadFor, priceFor } from '../lib/engine'
 import { ago, fmtDay, URGENCY_LABEL } from '../lib/labels'
-import { useStore } from '../store/store'
+import { useBUMap, useStore } from '../store/store'
 import './queue.css'
 
 export default function Queue() {
+  const BU_BY_ID = useBUMap()
   const { id } = useParams()
   const nav = useNavigate()
   const tickets = useStore((s) => s.tickets)
@@ -115,7 +115,7 @@ export default function Queue() {
                   <span className="qi__main">
                     <span className="qi__top">
                       <span className="mono qi__id">{t.id}</span>
-                      <Avatar text={BU_BY_ID[t.draft.bu].short} tone={BU_TONE[t.draft.bu]} />
+                      <Avatar text={BU_BY_ID[t.draft.bu].short} tone={BU_BY_ID[t.draft.bu].color} />
                       <span className={`qi__due ${left < 0 ? 'is-late' : left === 0 ? 'is-today' : ''}`}>
                         {left < 0 ? `${-left}d overdue` : left === 0 ? 'due today' : `due in ${left}d`}
                       </span>
@@ -156,6 +156,7 @@ export default function Queue() {
 }
 
 function QuoteDetail({ t, next }: { t: Ticket; next?: string }) {
+  const BU_BY_ID = useBUMap()
   const nav = useNavigate()
   const specs = useStore((s) => s.specs)
   const suppliers = useStore((s) => s.suppliers)

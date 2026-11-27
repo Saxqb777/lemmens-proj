@@ -8,6 +8,7 @@ import { useStore } from '../../store/store'
 import { Icon, RegMark, type IconName } from '../ui/Icon'
 import { Avatar } from '../ui/ui'
 import { CommandPalette } from './CommandPalette'
+import { PageBoundary } from './PageBoundary'
 import './shell.css'
 
 function NavItem({ to, icon, label, badge, end }: { to: string; icon: IconName; label: string; badge?: number | string; end?: boolean }) {
@@ -42,6 +43,11 @@ export function Shell() {
     return () => window.removeEventListener('keydown', k)
   }, [])
   useEffect(() => setMenu(false), [loc.pathname])
+  const section = loc.pathname.split('/')[1] || 'request'
+  // a new page starts at the top (anchor links inside a page keep their own scroll)
+  useEffect(() => {
+    if (!loc.hash) window.scrollTo(0, 0)
+  }, [section]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const queue = tickets.filter((t) => t.status === 'review').length
   const mine = role.kind === 'requester' ? tickets.filter((t) => t.draft.bu === role.bu && (t.status === 'review' || t.status === 'quoted' || t.status === 'priced')).length : 0
@@ -104,17 +110,11 @@ export function Shell() {
       <div className="scrim" onClick={() => setMenu(false)} />
 
       <main className="main">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={loc.pathname.split('/')[1]}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
-          >
+        <PageBoundary key={section}>
+          <div key={section} className="page-in">
             <Outlet />
-          </motion.div>
-        </AnimatePresence>
+          </div>
+        </PageBoundary>
       </main>
 
       <CommandPalette open={cmd} onClose={() => setCmd(false)} />

@@ -52,7 +52,7 @@ export function SpecEditor({ spec, isNew, onDone, admin }: { spec: Spec; isNew?:
   const P = LIMITS.productionWeeks
   const G = LIMITS.gsm
   const problems = {
-    code: codeProblem(code, specs, isNew ? undefined : spec.id),
+    code: codeProblem(code, specs, { selfId: isNew ? undefined : spec.id, type: s.packType }),
     name: s.name.trim() ? null : 'Give the spec a name.',
     bands: bandsProblem(s.bands),
     prod: s.productionWeeks >= P.min && s.productionWeeks <= P.max ? null : `Production time must be ${P.min} to ${P.max} weeks.`,
@@ -64,7 +64,9 @@ export function SpecEditor({ spec, isNew, onDone, admin }: { spec: Spec; isNew?:
 
   const save = () => {
     if (errors.length) return
-    const clean = { ...s, code, name: s.name.trim(), id: isNew ? uniqueSpecId(specs, code) : s.id, sample: false }
+    // sizes are whole mm everywhere (the Excel template too), so a dragged or typed 150.5 is saved as 151
+    const dims = Object.fromEntries(Object.entries(s.dims).map(([k, v]) => [k, Math.round(v)]))
+    const clean = { ...s, code, name: s.name.trim(), dims, id: isNew ? uniqueSpecId(specs, code) : s.id, sample: false }
     const next = isNew ? [...specs, clean] : specs.map((x) => (x.id === spec.id ? clean : x))
     const why = applyConfig({ specs: next }, ['specs', 'rates'], 'app', isNew ? `Added ${clean.code} · ${clean.name}` : `Edited ${clean.code} · ${clean.name}`)
     if (why) {
@@ -270,7 +272,7 @@ export function SpecEditor({ spec, isNew, onDone, admin }: { spec: Spec; isNew?:
             <div className="se__edit">
               <div className="dims">
                 {pt.dims.map((d) => (
-                  <NumberField key={d.key} label={`${d.label} (${d.short})`} value={s.dims[d.key]} onChange={(v) => setS({ ...s, dims: { ...s.dims, [d.key]: v } })} min={d.min} max={d.max} suffix="mm" />
+                  <NumberField key={d.key} label={`${d.label} (${d.short})`} value={s.dims[d.key]} onChange={(v) => setS({ ...s, dims: { ...s.dims, [d.key]: v } })} min={d.min} max={d.max} suffix="mm" whole />
                 ))}
               </div>
               {pt.options.map((o) => (
@@ -322,7 +324,7 @@ export function SpecEditor({ spec, isNew, onDone, admin }: { spec: Spec; isNew?:
             </div>
           ) : (
             <p className="se__used">
-              {s.bus.map((b) => BUS.find((x) => x.id === b)?.name).join(', ')} · <b className="mono">{used.length}</b> requests priced from this spec
+              {s.bus.map((b) => BUS.find((x) => x.id === b)?.name).join(', ')} · <b className="mono">{used.length}</b> {used.length === 1 ? 'request' : 'requests'} priced from this spec
               {used.length > 0 && (
                 <>
                   , last one {fmtDate(used[used.length - 1].createdAt)}. Latest price{' '}

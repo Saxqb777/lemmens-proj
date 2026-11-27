@@ -191,6 +191,7 @@ export function seedTickets(specs: Spec[], suppliers: Supplier[], st: Settings, 
       draft,
       outcome,
       specId,
+      specCode: specId ? ref.code : undefined,
       closestSpecId,
       diffs,
       status: 'priced',
@@ -234,6 +235,10 @@ export function seedTickets(specs: Spec[], suppliers: Supplier[], st: Settings, 
         }
         t.pricedAt = iso(qAt)
         t.status = 'quoted'
+        // like a live quote: earliest delivery and urgency now count from the quoted lead time
+        const earliest = addDays(qAt, Math.round((lead.weeks + 0.5) * 7))
+        t.earliest = isoDate(earliest)
+        t.urgency = urgencyFor(draft.needBy, earliest, st)
         events.push({ at: iso(qAt), kind: 'quoted', text: `Quote sent · ${dimsLabel(draft.packType, draft.dims)}`, by: LEAD_NAME })
       }
     }

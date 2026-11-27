@@ -185,11 +185,13 @@ function QuoteDetail({ t, next }: { t: Ticket; next?: string }) {
   const total = unit * t.draft.qty + tooling
   const bu = BU_BY_ID[t.draft.bu]
   const delta = base ? Math.round((unit / base.unit - 1) * 100) : 0
+  const saving = base && unit > base.unit ? Math.round((1 - base.unit / unit) * 100) : 0
 
+  const codeError = addMenu ? codeProblem(code, specs, { type: t.draft.packType }) : null
   // the spec that "Add to the spec menu" would create, checked like any other change
   const menuError = useMemo(() => {
     if (!addMenu) return null
-    const bad = codeProblem(code, specs) ?? (name.trim() ? null : 'Give the new spec a name.')
+    const bad = codeProblem(code, specs, { type: t.draft.packType }) ?? (name.trim() ? null : 'Give the new spec a name.')
     if (bad) return bad
     const spec = specFromQuote(t, { unit, leadWeeks, supplierId }, { code, name }, { specs, suppliers, settings })
     const cfg = { bus, suppliers, packOptions, specs, settings }
@@ -315,7 +317,7 @@ function QuoteDetail({ t, next }: { t: Ticket; next?: string }) {
         </div>
         <label className="field">
           <span className="field__label">Note to requester</span>
-          <input className="input field__input" placeholder="e.g. Price held for 30 days. Standard SUP-02 would save 15%." value={note} onChange={(e) => setNote(e.target.value)} />
+          <input className="input field__input" placeholder={closest && saving > 0 ? `e.g. Price held for 30 days. Standard ${closest.code} would save ${saving}%.` : 'e.g. Price held for 30 days.'} value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
 
         <label className={`qform__menu ${addMenu ? 'is-on' : ''}`}>
@@ -328,9 +330,9 @@ function QuoteDetail({ t, next }: { t: Ticket; next?: string }) {
         <AnimatePresence>
           {addMenu && (
             <motion.div className="qform__grid qform__grid--2" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
-              <label className={`field ${menuError && codeProblem(code, specs) ? 'field--err' : ''}`}>
+              <label className={`field ${codeError ? 'field--err' : ''}`}>
                 <span className="field__label">Spec code</span>
-                <input className="input field__input mono" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} aria-invalid={!!codeProblem(code, specs)} />
+                <input className="input field__input mono" value={code} placeholder={`e.g. ${nextCode(specs, t.draft.packType)}`} onChange={(e) => setCode(e.target.value.toUpperCase())} aria-invalid={!!codeError} />
               </label>
               <label className={`field ${addMenu && !name.trim() ? 'field--err' : ''}`}>
                 <span className="field__label">Name</span>

@@ -22,7 +22,8 @@ export const ERP_COLUMNS = new Proxy(KNOWN, { get: (t, k: string) => t[k] ?? GEN
 export function poLine(t: Ticket, spec: Spec | undefined, supplier: Supplier | undefined, bu: BU) {
   const pt = PACK_BY_ID[t.draft.packType]
   const desc = `${pt.name} ${dimsLabel(t.draft.packType, t.draft.dims)} · ${t.draft.product}`.slice(0, 60)
-  const item = spec?.code ?? `NS-${t.id}`
+  // the code the request was priced as; only a one-off quote is a non-stock item
+  const item = t.specCode ?? spec?.code ?? `NS-${t.id}`
   const vendor = supplier ? `V-${supplier.id}${isImport(supplier) ? '-IMP' : ''}` : 'TBC'
   const due = format(parseISO(t.draft.needBy), 'yyyy-MM-dd')
   const unit = t.quote?.unit ?? 0

@@ -11,6 +11,7 @@ import { Button, NumberField, OptionPills, PageHeader, Segmented } from '../comp
 import { PACK_TYPES } from '../data/catalog'
 import type { BUId, Diff, PackTypeId, RequestDraft } from '../data/types'
 import { applyFix, applyFixes, fmtAED, leadFor, matchRequest, priceFor, urgencyFor } from '../lib/engine'
+import { count } from '../lib/labels'
 import { useBUMap, useBUs, usePackType, useStore } from '../store/store'
 import './request.css'
 
@@ -217,6 +218,7 @@ export default function NewRequest() {
                     min={d.min}
                     max={d.max}
                     suffix="mm"
+                    whole
                     highlight={df && m.status === 'near' ? 'near' : null}
                     hint={
                       df && m.status === 'near' ? (
@@ -331,7 +333,7 @@ export default function NewRequest() {
               ) : (
                 <>
                   <b>{m.status === 'near' ? 'Goes to procurement unless you switch' : 'Goes to procurement for a quote'}</b>
-                  <span>Reply in about {settings.slaDays} working days</span>
+                  <span>Reply in about {count(settings.slaDays, 'working day')}</span>
                 </>
               )}
               {touched && !valid && <span className="submitbar__err">Still needed: {missing.join(', ')}.</span>}

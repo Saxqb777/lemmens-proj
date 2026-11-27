@@ -10,9 +10,9 @@ import { BU_COLORS, ERPS, ORIGINS, PACK_BY_ID, PACK_TYPES } from '../data/catalo
 import type { AreaKey, BU, PackOptions, PackTypeId, Spec, Supplier, Ticket } from '../data/types'
 import type { ConfigData } from '../store/store'
 import { compareIntegrity } from './integrity'
-import { AREA_LABEL } from './labels'
+import { AREA_LABEL, count } from './labels'
 import { LIMITS, RULES, ruleError } from './rules'
-import { uniqueSpecId } from './specs'
+import { codeFormatProblem, nextCode, uniqueSpecId } from './specs'
 
 export { AREA_LABEL, RULES }
 export type { RuleDef } from './rules'
@@ -578,12 +578,12 @@ export function planImport(
     if (allowed(u.sheet) && !skipped.has(u.sheet))
       warn(u.sheet, 1, u.column, u.duplicate ? `Column '${u.column}' appears twice. Only the first one was read.` : `Column '${u.column}' isn't recognised and was ignored.`)
   const sheets = present.filter((k) => !skipped.has(k))
-  const use = (k: SheetKey) => sheets.includes(k)
+  const reads = (k: SheetKey) => sheets.includes(k)
   /** specs whose rows already carry an issue: the final cross-check doesn't repeat it */
   const flagged = new Set<string>()
 
   /* business units */
-  if (use('bus')) {
+  if (reads('bus')) {
     const seen = new Set<string>()
     const kept = new Set<string>()
     for (const { row, v } of raw.sheets.bus!) {
@@ -650,7 +650,7 @@ export function planImport(
       for (const b of [...next.bus])
         if (!kept.has(b.id)) {
           const n = opts.ticketsByBU[b.id] ?? 0
-          if (n) err('bus', undefined, undefined, `${b.short} · ${b.name} isn't in the file, but it has ${n} requests, so it can't be removed. Keep its row, or use Merge.`)
+          if (n) err('bus', undefined, undefined, `${b.short} · ${b.name} isn't in the file, but it has ${count(n, 'request')}, so it can't be removed. Keep its row, or use Merge.`)
           else {
             next.bus = next.bus.filter((x) => x.id !== b.id)
             changes.bus.removed.push(`${b.short} · ${b.name}`)
@@ -660,7 +660,7 @@ export function planImport(
   }
 
   /* suppliers */
-  if (use('suppliers')) {
+  if (reads('suppliers')) {
     const seen = new Set<string>()
     const kept = new Set<string>()
     for (const { row, v } of raw.sheets.suppliers!) {
@@ -721,7 +721,7 @@ export function planImport(
   }
 
   /* materials & options: Merge adds values, Replace makes each listed field exactly the file's list */
-  if (use('options')) {
+  if (reads('options')) {
     const lists = new Map<string, string[]>()
     for (const { row, v } of raw.sheets.options!) {
       const type = typeOf(str(v.type))
@@ -763,8 +763,8 @@ export function planImport(
   }
 
   /* spec menu */
-  const rateCodes = new Set((use('rates') ? raw.sheets.rates! : []).map((r) => str(r.v.code).toUpperCase()))
-  if (use('specs')) {
+  const rateCodes = new Set((reads('rates') ? raw.sheets.rates! : []).map((r) => str(r.v.code).toUpperCase()))
+  if (reads('specs')) {
     const seen = new Set<string>()
     const kept = new Set<string>()
     for (const { row, v } of raw.sheets.specs!) {
@@ -791,6 +791,16 @@ export function planImport(
       const pt = PACK_BY_ID[type]
       const ex = next.specs.find((s) => s.code.toUpperCase() === code)
       const sameType = !!ex && ex.packType === type
+      // the same code rule as the spec editor and the quote queue
+      const badCode = codeFormatProblem(code, nextCode(next.specs, type))
+      if (badCode) {
+        if (!ex) {
+          err('specs', row, 'Spec code', badCode)
+          flagged.add(code)
+          continue
+        }
+        warn('specs', row, 'Spec code', `Already in your configuration: ${badCode} Rename ${ex.name} in the spec editor.`)
+      }
       const bus: string[] = []
       for (const tok of str(v.usedby).split(/[,;/]/).map((x) => x.trim()).filter(Boolean)) {
         const b = next.bus.find((x) => x.short.toLowerCase() === tok.toLowerCase() || x.name.toLowerCase() === tok.toLowerCase())
@@ -893,7 +903,8 @@ export function planImport(
         if (ex.supplierId !== data.supplierId) diff.push(`supplier → ${data.supplierId}`)
         if (ex.productionWeeks !== data.productionWeeks) diff.push(`production ${ex.productionWeeks} → ${data.productionWeeks} wks`)
         if (type === 'flowwrap' && gsm !== undefined && ex.gsm !== gsm) diff.push(`film weight ${ex.gsm ?? '—'} → ${gsm} g/m²`)
-        Object.assign(ex, data, { sample: false })
+        // only a spec the file actually changes becomes "your data"
+        Object.assign(ex, data, diff.length ? { sample: false } : {})
         if (diff.length) changes.specs.updated.push({ key: `${code} · ${name}`, changes: diff })
         else changes.specs.unchanged++
       } else {
@@ -913,12 +924,12 @@ export function planImport(
           next.specs = next.specs.filter((x) => x.id !== s.id)
           changes.specs.removed.push(`${s.code} · ${s.name}`)
           const n = opts.ticketsBySpec[s.id] ?? 0
-          if (n) warn('specs', undefined, undefined, `${s.code} is removed, but ${n} past requests were priced from it. They keep their prices.`)
+          if (n) warn('specs', undefined, undefined, `${s.code} is removed, but ${count(n, 'past request')} ${n === 1 ? 'was' : 'were'} priced from it. ${n === 1 ? 'It keeps its price' : 'They keep their prices'}.`)
         }
   }
 
   /* rate cards */
-  if (use('rates')) {
+  if (reads('rates')) {
     const seen = new Set<string>()
     for (const { row, v } of raw.sheets.rates!) {
       const code = str(v.code).toUpperCase()
@@ -934,7 +945,7 @@ export function planImport(
       const spec = next.specs.find((s) => s.code.toUpperCase() === code)
       if (!spec) {
         if (cur.specs.some((s) => s.code.toUpperCase() === code)) warn('rates', row, 'Spec code', `Skipped: ${code} is removed from the spec menu by this upload, so its rate card isn't needed.`)
-        else if (!use('specs') && raw.sheets.specs?.some((r) => str(r.v.code).toUpperCase() === code))
+        else if (!reads('specs') && raw.sheets.specs?.some((r) => str(r.v.code).toUpperCase() === code))
           warn('rates', row, 'Spec code', `Skipped: ${code} is a new spec on the Spec menu sheet, which this upload doesn't read. Upload the file under Spec menu to add it with its prices.`)
         else err('rates', row, 'Spec code', `${code} isn't on the spec menu. Add it on the Spec menu sheet first.`)
         continue
@@ -999,11 +1010,11 @@ export function planImport(
       spec.bands = bands
       spec.tooling = { ...(tf ? { flat: tf } : {}), ...(tc ? { perColour: tc } : {}) }
       spec.validUntil = d.iso ?? spec.validUntil
-      spec.sample = false
       const diff: string[] = []
       if (was.bands !== fmtBands(spec)) diff.push(`prices ${was.bands || '—'} → ${fmtBands(spec)}`)
       if (was.tooling !== `${spec.tooling.flat ?? 0}/${spec.tooling.perColour ?? 0}`) diff.push('tooling')
       if (was.valid !== spec.validUntil) diff.push(`valid until ${spec.validUntil}`)
+      if (wasNew || diff.length) spec.sample = false
       if (wasNew) changes.rates.added.push(`${code} · ${fmtBands(spec)}`)
       else if (diff.length) changes.rates.updated.push({ key: `${code} · ${spec.name}`, changes: diff })
       else changes.rates.unchanged++
@@ -1011,7 +1022,7 @@ export function planImport(
   }
 
   /* rules & targets */
-  if (use('rules')) {
+  if (reads('rules')) {
     const other: string[] = []
     for (const { row, v } of raw.sheets.rules!) {
       const def = RULES.find((d) => norm(d.label) === norm(v.setting) || norm(d.key) === norm(v.setting))

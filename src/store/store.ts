@@ -1,4 +1,4 @@
-import { addBusinessDays, addDays, formatISO } from 'date-fns'
+import { addBusinessDays, addDays, formatISO, parseISO } from 'date-fns'
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
@@ -22,7 +22,7 @@ import type {
 } from '../data/types'
 import { fitLead, leadFor, priceFor, urgencyFor } from '../lib/engine'
 import { compareIntegrity } from '../lib/integrity'
-import { AREA_LABEL } from '../lib/labels'
+import { AREA_LABEL, URGENCY_LABEL } from '../lib/labels'
 import { codeProblem, specFromQuote } from '../lib/specs'
 
 const safeStorage: StateStorage = {
@@ -246,6 +246,7 @@ export const useStore = create<State>()(
           draft,
           outcome: standard ? (switched ? 'switched' : 'standard') : 'custom',
           specId: standard ? m.spec!.id : undefined,
+          specCode: standard ? m.spec!.code : undefined,
           closestSpecId: m.spec?.id,
           diffs: m.diffs,
           status: standard ? 'priced' : 'review',
@@ -281,7 +282,7 @@ export const useStore = create<State>()(
         const at = nowISO()
         let spec: Spec | undefined
         if (addToMenu) {
-          const bad = codeProblem(addToMenu.code, s.specs)
+          const bad = codeProblem(addToMenu.code, s.specs, { type: t.draft.packType })
           if (bad) return bad
           if (!addToMenu.name.trim()) return 'Give the new spec a name.'
           spec = specFromQuote(t, q, addToMenu, s)
@@ -293,13 +294,19 @@ export const useStore = create<State>()(
         const sup = s.suppliers.find((x) => x.id === q.supplierId)
         const leadParts = ref ? fitLead(leadFor(ref, sup, t.draft.artwork, s.settings).parts, q.leadWeeks) : [{ label: 'Supplier lead time', weeks: q.leadWeeks, tone: 'make' as const }]
         const total = q.unit * t.draft.qty + q.tooling
-        const events = [...t.events, { at, kind: 'quoted' as const, text: 'Quote sent to requester', by: LEAD_NAME }]
+        // the quoted lead time replaces the estimate: earliest delivery and urgency count from the quote
+        const earliest = addDays(parseISO(at), Math.round(q.leadWeeks * 7))
+        const urgency = urgencyFor(t.draft.needBy, earliest, s.settings)
+        const events = [...t.events, { at, kind: 'quoted' as const, text: `Quote sent to requester${urgency !== t.urgency ? ` · now ${URGENCY_LABEL[urgency]} on the quoted lead time` : ''}`, by: LEAD_NAME }]
         if (spec) events.push({ at, kind: 'menu', text: `Added to spec menu as ${spec.code}`, by: LEAD_NAME })
         const next: Ticket = {
           ...t,
           status: 'quoted',
           pricedAt: at,
           specId: spec ? spec.id : t.specId,
+          specCode: spec ? spec.code : t.specCode,
+          urgency,
+          earliest: formatISO(earliest, { representation: 'date' }),
           quote: { ...q, total, leadParts, at, by: 'procurement' },
           events,
         }

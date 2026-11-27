@@ -20,13 +20,24 @@ export function uniqueSpecId(specs: Spec[], code: string) {
   return id
 }
 
-/** why a spec code can't be used, or null. `selfId` is the spec being edited, which may keep its own code */
-export function codeProblem(code: string, specs: Spec[], selfId?: string): string | null {
+/** why a code isn't a well-formed spec code, or null. The same rule applies in the editor, the quote queue and Excel */
+export function codeFormatProblem(code: string, example: string): string | null {
   const c = code.trim()
-  if (!c) return 'Add a spec code, e.g. SUP-06.'
+  if (!c) return `Add a spec code, e.g. ${example}.`
   if (c !== c.toUpperCase()) return 'Use capital letters for the spec code.'
-  if (!/^[A-Z0-9][A-Z0-9-]*$/.test(c)) return 'Use only letters, numbers and dashes in the spec code, e.g. SUP-06.'
-  const clash = specs.find((s) => s.id !== selfId && s.code.trim().toUpperCase() === c)
+  if (!/^[A-Z0-9][A-Z0-9-]*$/.test(c)) return `"${c}" can only use capital letters, numbers and dashes, e.g. ${example}.`
+  return null
+}
+
+/**
+ * why a spec code can't be used, or null. `selfId` is the spec being edited, which may keep its own code;
+ * `type` picks the example code shown, the next free one for that pack type.
+ */
+export function codeProblem(code: string, specs: Spec[], opts: { selfId?: string; type?: PackTypeId } = {}): string | null {
+  const bad = codeFormatProblem(code, nextCode(specs, opts.type ?? 'pouch'))
+  if (bad) return bad
+  const c = code.trim()
+  const clash = specs.find((s) => s.id !== opts.selfId && s.code.trim().toUpperCase() === c)
   if (clash) return `${c} is already on the spec menu (${clash.name}). Pick another code.`
   return null
 }
@@ -87,7 +98,7 @@ export function specFromQuote(
     name: menu.name.trim() || t.draft.product,
     packType: t.draft.packType,
     bus: [t.draft.bu],
-    dims: { ...t.draft.dims },
+    dims: Object.fromEntries(Object.entries(t.draft.dims).map(([k, v]) => [k, Math.round(v)])),
     opts: { ...t.draft.opts },
     colours: pt.maxColours ? Math.max(t.draft.colours, base?.colours ?? 0) : 0,
     supplierId: q.supplierId,

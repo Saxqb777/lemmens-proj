@@ -53,3 +53,9 @@ export const AREA_LABEL: Record<AreaKey, string> = {
   service: 'Procurement service',
   targets: 'Targets',
 }
+
+/** "1 request", "3 requests" */
+export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** how a BU requests today, in the words the editors and the Excel template use */
+export const SEGMENT_LABEL: Record<'snacking' | 'organised', string> = { snacking: 'Informal', organised: 'Structured' }

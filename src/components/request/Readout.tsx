@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { isImport } from '../../data/catalog'
 import type { Diff, MatchResult, RequestDraft, Supplier, Urgency } from '../../data/types'
 import { fmtAED, fmtInt, fmtWeeks, type LeadInfo, type PriceInfo } from '../../lib/engine'
-import { URGENCY_LABEL } from '../../lib/labels'
+import { URGENCY_LABEL, count } from '../../lib/labels'
 import { Icon } from '../ui/Icon'
 import { fmtUnitPrice } from './Rulers'
 import './readout.css'
@@ -147,7 +147,7 @@ export function Readout({
             <div className="ro__opt">
               <div className="ro__optk">Keep your size</div>
               <div className="ro__optv">Quote</div>
-              <div className="ro__optm">from procurement · about {slaDays} working days</div>
+              <div className="ro__optm">from procurement · about {count(slaDays, 'working day')}</div>
             </div>
           </div>
           <button type="button" className="ro__switch" onClick={onSwitch}>
@@ -159,7 +159,7 @@ export function Readout({
       {m.status === 'custom' && (
         <motion.div className="ro__body" initial={{ opacity: 0 }} animate={{ opacity: 1 }} key="custom">
           <p className="ro__lead">
-            This goes to procurement for a quote, usually within {slaDays} working days.
+            This goes to procurement for a quote, usually within {count(slaDays, 'working day')}.
             {spec && price && (
               <>
                 {' '}

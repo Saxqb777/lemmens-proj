@@ -101,6 +101,7 @@ export function NumberField({
   hint,
   id: idProp,
   wide,
+  whole,
 }: {
   label: string
   value: number
@@ -113,6 +114,8 @@ export function NumberField({
   hint?: ReactNode
   id?: string
   wide?: boolean
+  /** whole numbers only, e.g. sizes in mm */
+  whole?: boolean
 }) {
   const auto = useId()
   const id = idProp ?? auto
@@ -121,7 +124,7 @@ export function NumberField({
   useEffect(() => {
     if (!focused.current) setText(String(value))
   }, [value])
-  const clamp = (v: number) => Math.max(min, Math.min(max, v))
+  const clamp = (v: number) => Math.max(min, Math.min(max, whole ? Math.round(v) : v))
   const scrub = useRef<{ x: number; v: number } | null>(null)
   return (
     <div className={`nf ${highlight ? `nf--${highlight}` : ''} ${wide ? 'nf--wide' : ''}`}>
@@ -159,7 +162,7 @@ export function NumberField({
           onChange={(e) => {
             setText(e.target.value)
             const n = Number(e.target.value.replace(/[^\d.]/g, ''))
-            if (Number.isFinite(n) && e.target.value.trim() !== '' && n >= min && n <= max) onChange(n)
+            if (Number.isFinite(n) && e.target.value.trim() !== '' && n >= min && n <= max) onChange(whole ? Math.round(n) : n)
           }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {

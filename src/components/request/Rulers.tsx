@@ -132,9 +132,9 @@ export function LeadRuler({
   const span = Math.max(leadDays, differenceInCalendarDays(nb, today)) + 10
   const x = (d: number) => Math.max(0, Math.min(1, d / span)) * 100
   let acc = 0
+  // the bar colour and the sentence both follow `urgency`; callers pass the urgency worked out from this same lead
   const gap = differenceInCalendarDays(nb, lead.earliest)
-  // the wording follows the drawn lead time: a quoted lead can differ from the one the urgency was set on
-  const say: Urgency = gap < 0 ? 'urgent' : urgency === 'urgent' ? 'tight' : urgency
+  const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`
   const weeksTicks = Array.from({ length: Math.floor(span / 7) + 1 }, (_, i) => i * 7)
   return (
     <div className={`lead lead--${urgency} ${compact ? 'lead--compact' : ''}`}>
@@ -173,19 +173,19 @@ export function LeadRuler({
       {!compact && (
         <div className="lead__legend">
           <span className="lead__verdict">
-            {say === 'urgent' && (
+            {urgency === 'urgent' && (
               <>
-                <b>Urgent.</b> Needed {Math.abs(gap)} days before the earliest delivery ({format(lead.earliest, 'd MMM')}). Expediting costs extra and weakens our negotiating position.
+                <b>Urgent.</b> Needed {days(Math.abs(gap))} before the earliest delivery ({format(lead.earliest, 'd MMM')}). Expediting costs extra and weakens our negotiating position.
               </>
             )}
-            {say === 'tight' && (
+            {urgency === 'tight' && (
               <>
-                <b>Tight.</b> Only {gap} days of buffer after the earliest delivery ({format(lead.earliest, 'd MMM')}).
+                <b>Tight.</b> Only {days(gap)} of buffer after the earliest delivery ({format(lead.earliest, 'd MMM')}).
               </>
             )}
-            {say === 'planned' && (
+            {urgency === 'planned' && (
               <>
-                <b>Planned.</b> {Math.floor(gap / 7) >= 1 ? `${Math.floor(gap / 7)} wk${gap >= 14 ? 's' : ''}` : `${gap} days`} of buffer after the earliest delivery ({format(lead.earliest, 'd MMM')}).
+                <b>Planned.</b> {Math.floor(gap / 7) >= 1 ? `${Math.floor(gap / 7)} wk${gap >= 14 ? 's' : ''}` : days(gap)} of buffer after the earliest delivery ({format(lead.earliest, 'd MMM')}).
               </>
             )}
           </span>

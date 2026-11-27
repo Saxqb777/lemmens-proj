@@ -2,7 +2,7 @@ import { addDays, format } from 'date-fns'
 import { useMemo, useState, type ReactNode } from 'react'
 import { BU_COLORS, ERPS, ORIGINS, PACK_BY_ID, PACK_TYPES } from '../../data/catalog'
 import type { BU, PackOptions, PackTypeId, Settings, Spec, Supplier } from '../../data/types'
-import { fmtDate } from '../../lib/labels'
+import { count, fmtDate } from '../../lib/labels'
 import { LIMITS, RULE, rangeText, ruleError, settingsDiff } from '../../lib/rules'
 import { nextCode } from '../../lib/specs'
 import { useStore } from '../../store/store'
@@ -144,7 +144,7 @@ export function BusEditor() {
               const mine = specs.filter((s) => s.bus.includes(r.id))
               // specs that only this BU uses would be left with nobody
               const only = mine.filter((s) => s.bus.length === 1).map((s) => s.code)
-              const title = n > 0 ? `Has ${n} requests, so it can't be removed. Rename it instead.` : only.length ? `The only business unit for ${listOf(only)}. Give ${only.length > 1 ? 'those specs' : 'that spec'} another BU first.` : mine.length ? `Remove (also unlinks ${mine.length} specs)` : 'Remove'
+              const title = n > 0 ? `Has ${count(n, 'request')}, so it can't be removed. Rename it instead.` : only.length ? `The only business unit for ${listOf(only)}. Give ${only.length > 1 ? 'those specs' : 'that spec'} another BU first.` : mine.length ? `Remove (also unlinks ${count(mine.length, 'spec')})` : 'Remove'
               return (
                 <tr key={r.id}>
                   <td>
@@ -255,7 +255,7 @@ export function SuppliersEditor() {
     })
     const parts = [added.length && `added ${added.join(', ')}`, edits.length && edits.join('; '), removed.length && `removed ${removed.join(', ')}`].filter(Boolean)
     const n = nextTickets ? tickets.filter((t) => t.quote && renames.has(t.quote.supplierId)).length : 0
-    if (!commit({ suppliers: clean, specs: nextSpecs, ...(nextTickets ? { tickets: nextTickets } : {}) }, ['suppliers'], 'app', `Suppliers: ${parts.join('; ') || 'details updated'}${n ? ` (${n} requests follow the new code)` : ''}`)) return
+    if (!commit({ suppliers: clean, specs: nextSpecs, ...(nextTickets ? { tickets: nextTickets } : {}) }, ['suppliers'], 'app', `Suppliers: ${parts.join('; ') || 'details updated'}${n ? ` (${count(n, 'request')} ${n === 1 ? 'follows' : 'follow'} the new code)` : ''}`)) return
     setRows(clean.map(toRow))
     toast('Suppliers saved')
   }
@@ -320,7 +320,7 @@ export function SuppliersEditor() {
                       className="ed__rm"
                       onClick={() => setRows((x) => x.filter((_, j) => j !== i))}
                       disabled={usedBy > 0 || quoted > 0}
-                      title={usedBy ? `Supplies ${usedBy} specs. Move them to another supplier first.` : quoted ? `${quoted} requests were quoted with this supplier, so it can't be removed. Rename it instead.` : 'Remove'}
+                      title={usedBy ? `Supplies ${count(usedBy, 'spec')}. Move ${usedBy === 1 ? 'it' : 'them'} to another supplier first.` : quoted ? `${count(quoted, 'request')} ${quoted === 1 ? 'was' : 'were'} quoted with this supplier, so it can't be removed. Rename it instead.` : 'Remove'}
                       aria-label={`Remove ${r.name}`}
                     >
                       <Icon name="trash" size={14} />
@@ -664,7 +664,7 @@ export function RatesEditor() {
           </tbody>
         </table>
       </div>
-      <SaveBar dirty={dirty} errors={errors} warnings={warnings} onSave={save} onDiscard={() => setRows(specs.map(toRow))} note={`${specs.length} rate cards`} />
+      <SaveBar dirty={dirty} errors={errors} warnings={warnings} onSave={save} onDiscard={() => setRows(specs.map(toRow))} note={count(specs.length, 'rate card')} />
     </div>
   )
 }
@@ -756,7 +756,7 @@ export function UrgencyEditor() {
         <RuleSlider k="tightBufferDays" label="Tight if spare time after delivery is under" unit="days" d={d} setD={setD} />
       </div>
       <p className="ss__p">
-        <b className="tone-urgent">Urgent</b> = needed before the earliest delivery. <b className="tone-near">Tight</b> = less than {d.tightBufferDays} days spare. <b className="tone-ok">Planned</b> = everything else.
+        <b className="tone-urgent">Urgent</b> = needed before the earliest delivery. <b className="tone-near">Tight</b> = less than {count(Number(d.tightBufferDays), 'day')} spare. <b className="tone-ok">Planned</b> = everything else.
         Supplier freight times are set under Suppliers.
       </p>
       <SaveBar dirty={dirty} errors={settingErrors(d)} onSave={() => saveSettings('urgency', 'Lead time and urgency', d, settings)} onDiscard={reset} />

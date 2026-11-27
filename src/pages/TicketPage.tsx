@@ -42,13 +42,17 @@ export default function TicketPage() {
   const bu = BU_BY_ID[t.draft.bu]
   const pt = PACK_BY_ID[t.draft.packType]
   const spec = specs.find((s) => s.id === (t.specId ?? t.closestSpecId))
+  // the code it was priced as stays on the ticket, even if that spec has since left the menu
+  const code = t.outcome !== 'custom' ? (t.specCode ?? spec?.code) : spec?.code
   const supplier = suppliers.find((s) => s.id === (t.quote?.supplierId ?? spec?.supplierId))
   // lead time comes from what the request stored (the quote, or the estimate when it was made),
   // so a later change to freight or production times doesn't rewrite it
+  // a procurement quote counts its lead time from the day it was quoted, like the ticket's earliest date and urgency
   const created = parseISO(t.createdAt)
+  const leadFrom = t.quote?.by === 'procurement' ? parseISO(t.quote.at) : created
   const current = spec ? leadFor(spec, supplier, t.draft.artwork, settings, created) : undefined
   const lead = t.quote
-    ? leadFromParts(t.quote.leadParts ?? current?.parts ?? [{ label: 'Supplier lead time', weeks: t.quote.leadWeeks, tone: 'make' }], created, t.quote.leadWeeks)
+    ? leadFromParts(t.quote.leadParts ?? current?.parts ?? [{ label: 'Supplier lead time', weeks: t.quote.leadWeeks, tone: 'make' }], leadFrom, t.quote.leadWeeks)
     : t.leadParts
       ? leadFromParts(t.leadParts, created)
       : current
@@ -88,7 +92,7 @@ export default function TicketPage() {
           <div className="stampbar__text">
             {t.status === 'priced' ? (
               <>
-                <b>Priced in {secs <= 1 ? 'about a second' : `${secs} seconds`}.</b> No email, no waiting. The price comes from the {spec?.code} rate card agreed with {supplier?.name}.
+                <b>Priced in {secs <= 1 ? 'about a second' : `${secs} seconds`}.</b> No email, no waiting. The price comes from the {code} rate card agreed with {supplier?.name}.
               </>
             ) : (
               <>
@@ -163,9 +167,9 @@ export default function TicketPage() {
               <div className="mathead">
                 <div className="mathead__l">
                   <span className="mathead__type">{pt.name}</span>
-                  {spec && (
+                  {code && (
                     <span className="mathead__legend">
-                      {t.outcome === 'custom' ? `closest ${spec.code}` : `standard ${spec.code}`}
+                      {t.outcome === 'custom' ? `closest ${code}` : `standard ${code}`}
                     </span>
                   )}
                 </div>
@@ -248,7 +252,7 @@ export default function TicketPage() {
                 <span className="mono tk__muted">{fmtWeeks(lead.weeks)}</span>
               </div>
               <div className="card__body tk__leadbody">
-                <LeadRuler lead={lead} needBy={t.draft.needBy} urgency={t.urgency} from={parseISO(t.createdAt)} />
+                <LeadRuler lead={lead} needBy={t.draft.needBy} urgency={t.urgency} from={t.quote ? leadFrom : created} />
               </div>
             </section>
           )}

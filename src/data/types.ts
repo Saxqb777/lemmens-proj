@@ -163,6 +163,8 @@ export interface Ticket {
   draft: RequestDraft
   outcome: 'standard' | 'switched' | 'custom'
   specId?: string
+  /** the spec code it was priced or quoted as, kept even if that spec later leaves the menu */
+  specCode?: string
   closestSpecId?: string
   diffs: Diff[]
   status: TicketStatus

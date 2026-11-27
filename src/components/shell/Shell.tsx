@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { LEAD_NAME } from '../../data/catalog'
 import type { BU, Role } from '../../data/types'
+import { SEGMENT_LABEL } from '../../lib/labels'
 import { AREAS, useBUs, useStore } from '../../store/store'
 import { Icon, RegMark, type IconName } from '../ui/Icon'
 import { Avatar } from '../ui/ui'
@@ -194,7 +195,7 @@ function RoleSwitcher({ role }: { role: Role }) {
                   <Avatar text={b.short} tone={b.color} />
                   <span className="role__text">
                     <span className="role__name">
-                      {b.name} <span className={`role__seg role__seg--${b.segment}`}>{b.segment}</span>
+                      {b.name} <span className={`role__seg role__seg--${b.segment}`}>{SEGMENT_LABEL[b.segment]}</span>
                     </span>
                     <span className="role__sub">
                       {b.what} · {b.erp}

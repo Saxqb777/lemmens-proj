@@ -9,8 +9,8 @@ import { Icon } from '../components/ui/Icon'
 import { Avatar, Button, Drawer, PageHeader, Segmented } from '../components/ui/ui'
 import { PACK_BY_ID, PACK_TYPES } from '../data/catalog'
 import type { BUId, Spec, Ticket } from '../data/types'
-import { dimsLabel, fmtAED, leadFor, priceFor } from '../lib/engine'
-import { fmtDate } from '../lib/labels'
+import { dimsLabel, fmtAED, leadFor, matchRequest, priceFor } from '../lib/engine'
+import { SEGMENT_LABEL, count, fmtDate } from '../lib/labels'
 import { nextCode, specFromQuote } from '../lib/specs'
 import { useBUMap, useBUs, useStore } from '../store/store'
 import './dashboard.css'
@@ -52,7 +52,7 @@ export default function Dashboard() {
     const byWeek = weekly(tickets.filter(inSeg))
     const labels = byWeek.map((_, i) => format(weekStart(i), 'd MMM'))
     const mpq = settings.minutesPerQuote / 60
-    // the brief's quoting baseline is for the snacking BUs, so the headline always measures them, whatever the filter
+    // the brief's quoting baseline is for the snacking (informal) BUs, so the headline always measures them, whatever the filter
     const heroOnSnacking = BUS.some((b) => b.segment === 'snacking')
     const heroWeeks = weekly(heroOnSnacking ? tickets.filter((t) => BU_BY_ID[t.draft.bu].segment === 'snacking') : tickets)
     const heroQuotes = heroWeeks.map((w) => w.filter((t) => t.outcome === 'custom').length)
@@ -105,7 +105,8 @@ export default function Dashboard() {
     const groups = new Map<string, Ticket[]>()
     for (const t of tickets) {
       if (t.outcome !== 'custom' || t.status === 'cancelled') continue
-      if (specs.some((s) => s.addedFrom === t.id)) continue
+      // only asks the menu still can't price: once a spec covers them, the gap is closed
+      if (specs.some((s) => s.addedFrom === t.id) || matchRequest(t.draft, specs, settings).status === 'standard') continue
       const pt = PACK_BY_ID[t.draft.packType]
       const key = `${t.draft.packType}|${pt.dims.map((x) => Math.round(t.draft.dims[x.key] / 10) * 10).join('x')}|${pt.options.map((o) => t.draft.opts[o.key]).join('/')}`
       groups.set(key, [...(groups.get(key) ?? []), t])
@@ -178,8 +179,8 @@ export default function Dashboard() {
             onChange={setSeg}
             label="Business units"
             options={[
-              { value: 'snacking', label: 'Snacking BUs' },
-              { value: 'organised', label: 'Organised BUs' },
+              { value: 'snacking', label: `${SEGMENT_LABEL.snacking} BUs` },
+              { value: 'organised', label: `${SEGMENT_LABEL.organised} BUs` },
               { value: 'all', label: 'All BUs' },
             ]}
           />
@@ -188,13 +189,13 @@ export default function Dashboard() {
 
       <section className="hero card">
         <div className="hero__text">
-          <div className="eyebrow">Procurement time spent quoting · {d.heroOnSnacking ? 'snacking business units' : 'all business units'}</div>
+          <div className="eyebrow">Procurement time spent quoting · {d.heroOnSnacking ? `${SEGMENT_LABEL.snacking.toLowerCase()} (snacking) business units` : 'all business units'}</div>
           <motion.div className="hero__fig" key={d.reduction} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
             {d.reduction >= 0 ? '−' : '+'}
             {Math.abs(d.reduction)}%
           </motion.div>
           <p className="hero__sentence">
-            <b>{d.recentHours.toFixed(1)} h a week</b> over the last fortnight{d.heroOnSnacking ? ' for the snacking BUs' : ''}, against <b>{settings.baselineHours} h</b> before Keyline. That time now goes to strategic sourcing.
+            <b>{d.recentHours.toFixed(1)} h a week</b> over the last fortnight{d.heroOnSnacking ? ` for the ${SEGMENT_LABEL.snacking.toLowerCase()} (snacking) BUs` : ''}, against <b>{settings.baselineHours} h</b> before Keyline. That time now goes to strategic sourcing.
             {seg !== 'snacking' && d.heroOnSnacking ? ' The charts below follow your filter.' : ''}
           </p>
           <div className={`hero__target ${onTrack ? 'is-ok' : ''}`}>
@@ -209,7 +210,7 @@ export default function Dashboard() {
         </div>
         <div className="hero__chart">
           <div className="hero__charthead">
-            <span className="card__title">Quoting hours per week{d.heroOnSnacking ? ' · snacking BUs' : ''}</span>
+            <span className="card__title">Quoting hours per week{d.heroOnSnacking ? ` · ${SEGMENT_LABEL.snacking} BUs` : ''}</span>
             <span className="hero__cap">{settings.minutesPerQuote} min per manual quote</span>
           </div>
           <WeeklyColumns
@@ -263,6 +264,7 @@ export default function Dashboard() {
               ]}
             />
             {table ? (
+              <div className="dtable__wrap">
               <table className="tbl dtable">
                 <thead>
                   <tr>
@@ -288,6 +290,7 @@ export default function Dashboard() {
                   })}
                 </tbody>
               </table>
+              </div>
             ) : (
               <StackedColumns
                 labels={d.labels}
@@ -298,7 +301,7 @@ export default function Dashboard() {
                   return (
                     <>
                       <div className="tip__head">
-                        Week of {d.labels[i]} · {tot} requests
+                        Week of {d.labels[i]} · {count(tot, 'request')}
                       </div>
                       {['Self-served', 'Switched', 'Procurement'].map((n, k) => (
                         <div className="tip__row" key={n}>
@@ -334,10 +337,10 @@ export default function Dashboard() {
                 note:
                   r.waitThen || r.waitNow ? (
                     <>
-                      Manual quote wait <b className="mono">{r.waitThen ? `${r.waitThen.toFixed(1)} d` : '—'}</b> → <b className="mono">{r.waitNow ? `${r.waitNow.toFixed(1)} d` : 'none open'}</b> · {r.bu.segment}
+                      Manual quote wait <b className="mono">{r.waitThen ? `${r.waitThen.toFixed(1)} d` : '—'}</b> → <b className="mono">{r.waitNow ? `${r.waitNow.toFixed(1)} d` : 'none open'}</b> · {SEGMENT_LABEL[r.bu.segment]}
                     </>
                   ) : (
-                    r.bu.segment
+                    SEGMENT_LABEL[r.bu.segment]
                   ),
               }))}
               max={100}

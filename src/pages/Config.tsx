@@ -9,7 +9,7 @@ import { Button, PageHeader } from '../components/ui/ui'
 import { PACK_TYPES, isImport } from '../data/catalog'
 import type { AreaKey } from '../data/types'
 import { AREA_LABEL, downloadWorkbook } from '../lib/configExcel'
-import { ago, fmtDate } from '../lib/labels'
+import { ago, count, fmtDate } from '../lib/labels'
 import { AREAS, useStore } from '../store/store'
 import './config.css'
 
@@ -164,14 +164,14 @@ export default function Config() {
   }
 
   const summary: Record<AreaKey, string[]> = {
-    bus: [`${bus.length} business units`, `${bus.reduce((a, b) => a + b.requesters.length, 0)} requesters`, [...new Set(bus.map((b) => b.erp))].join(' · ')],
-    suppliers: [`${suppliers.length} suppliers`, `${suppliers.filter((s) => isImport(s)).length} importing`],
-    options: [`${PACK_TYPES.length} pack types`, `${PACK_TYPES.reduce((a, p) => a + p.options.reduce((b, o) => b + (packOptions[p.id]?.[o.key]?.length ?? 0), 0), 0)} allowed values`],
-    specs: [`${specs.length} standard specs`, `${specs.filter((s) => s.sample).length} still sample`],
-    rates: [`${specs.length} rate cards`, `${specs.filter((s) => s.validUntil && s.validUntil < format(new Date(), 'yyyy-MM-dd')).length} expired`],
-    rules: [`±${settings.tolMm} mm exact`, `within ${settings.nearPct}% = close`, `${settings.maxOptionDiffs} option diffs`],
-    urgency: [`artwork +${settings.newArtworkWeeks} wk`, `tight under ${settings.tightBufferDays} days`],
-    service: [`reply in ${settings.slaDays} working days`, `${settings.minutesPerQuote} min per quote`, `baseline ${settings.baselineHours} h/wk`],
+    bus: [count(bus.length, 'business unit'), count(bus.reduce((a, b) => a + b.requesters.length, 0), 'requester'), [...new Set(bus.map((b) => b.erp))].join(' · ')],
+    suppliers: [count(suppliers.length, 'supplier'), `${suppliers.filter((s) => isImport(s)).length} importing`],
+    options: [count(PACK_TYPES.length, 'pack type'), count(PACK_TYPES.reduce((a, p) => a + p.options.reduce((b, o) => b + (packOptions[p.id]?.[o.key]?.length ?? 0), 0), 0), 'allowed value')],
+    specs: [count(specs.length, 'standard spec'), `${specs.filter((s) => s.sample).length} still sample`],
+    rates: [count(specs.length, 'rate card'), `${specs.filter((s) => s.validUntil && s.validUntil < format(new Date(), 'yyyy-MM-dd')).length} expired`],
+    rules: [`±${settings.tolMm} mm exact`, `within ${settings.nearPct}% = close`, count(settings.maxOptionDiffs, 'option diff')],
+    urgency: [`artwork +${settings.newArtworkWeeks} wk`, `tight under ${count(settings.tightBufferDays, 'day')}`],
+    service: [`reply in ${count(settings.slaDays, 'working day')}`, `${settings.minutesPerQuote} min per quote`, `baseline ${settings.baselineHours} h/wk`],
     targets: [`−${settings.targetReductionPct}%`, `by ${fmtDate(settings.targetDate)}`],
   }
 

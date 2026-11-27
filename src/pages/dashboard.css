@@ -172,6 +172,12 @@
   flex: none;
   margin-top: 2px;
 }
+/* the weekly table scrolls sideways on a phone instead of widening the page */
+.dtable__wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
 .dtable {
   margin-top: 6px;
 }

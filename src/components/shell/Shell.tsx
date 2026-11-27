@@ -1,0 +1,235 @@
+import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { BUS, BU_BY_ID, LEAD_NAME } from '../../data/catalog'
+import type { Role } from '../../data/types'
+import { BU_TONE } from '../../lib/bu'
+import { useStore } from '../../store/store'
+import { Icon, RegMark, type IconName } from '../ui/Icon'
+import { Avatar } from '../ui/ui'
+import { CommandPalette } from './CommandPalette'
+import './shell.css'
+
+function NavItem({ to, icon, label, badge, end }: { to: string; icon: IconName; label: string; badge?: number | string; end?: boolean }) {
+  return (
+    <NavLink to={to} end={end} className={({ isActive }) => `nav__item ${isActive ? 'is-active' : ''}`}>
+      <Icon name={icon} size={17} />
+      <span>{label}</span>
+      {badge !== undefined && badge !== 0 && <span className="nav__badge mono">{badge}</span>}
+    </NavLink>
+  )
+}
+
+const SETUP_KEYS = ['bus', 'specs', 'rates', 'lead', 'rules', 'urgency', 'sla', 'targets', 'erp']
+
+export function Shell() {
+  const role = useStore((s) => s.role)
+  const tickets = useStore((s) => s.tickets)
+  const specs = useStore((s) => s.specs)
+  const confirmed = useStore((s) => s.settings.confirmed)
+  const [cmd, setCmd] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const loc = useLocation()
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCmd((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [])
+  useEffect(() => setMenu(false), [loc.pathname])
+
+  const queue = tickets.filter((t) => t.status === 'review').length
+  const mine = role.kind === 'requester' ? tickets.filter((t) => t.draft.bu === role.bu && (t.status === 'review' || t.status === 'quoted' || t.status === 'priced')).length : 0
+  const done = SETUP_KEYS.filter((k) => confirmed[k]).length
+
+  return (
+    <div className={`app ${menu ? 'menu-open' : ''}`}>
+      <aside className="side">
+        <div className="side__brand">
+          <RegMark size={24} className="side__mark" />
+          <div>
+            <div className="side__word">Keyline</div>
+            <div className="side__sub mono">Packaging request desk</div>
+          </div>
+          <button className="side__close" onClick={() => setMenu(false)} aria-label="Close menu">
+            <Icon name="x" />
+          </button>
+        </div>
+
+        <button className="side__search" onClick={() => setCmd(true)}>
+          <Icon name="search" size={15} />
+          <span>Search or jump to…</span>
+          <span className="kbd">⌘K</span>
+        </button>
+
+        <nav className="nav" aria-label="Main">
+          <div className="nav__group">Request</div>
+          <NavItem to="/request" icon="plus" label="New request" />
+          <NavItem to="/tickets" icon="tickets" label={role.kind === 'lead' ? 'All requests' : 'My requests'} badge={mine || undefined} />
+          <div className="nav__group">Procurement</div>
+          <NavItem to="/queue" icon="queue" label="Quote queue" badge={queue} />
+          <NavItem to="/specs" icon="menu" label="Spec menu" badge={specs.length} />
+          <div className="nav__group">Overview</div>
+          <NavItem to="/dashboard" icon="chart" label="Dashboard" />
+          <NavItem to="/setup" icon="setup" label="Setup" badge={`${done}/${SETUP_KEYS.length}`} />
+        </nav>
+
+        <div className="side__spacer" />
+
+        <div className="side__note">
+          <span className="sample">Sample</span>
+          <p>Prices, suppliers and lead times are sample figures. Replace them in Setup.</p>
+        </div>
+
+        <RoleSwitcher role={role} />
+      </aside>
+
+      <header className="topbar">
+        <button className="topbar__menu" onClick={() => setMenu(true)} aria-label="Open menu">
+          <Icon name="queue" size={18} />
+        </button>
+        <div className="topbar__brand">
+          <RegMark size={20} />
+          <span className="side__word">Keyline</span>
+        </div>
+        <button className="topbar__menu" onClick={() => setCmd(true)} aria-label="Search">
+          <Icon name="search" size={18} />
+        </button>
+      </header>
+      <div className="scrim" onClick={() => setMenu(false)} />
+
+      <main className="main">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={loc.pathname.split('/')[1]}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+          >
+            <Outlet />
+          </motion.div>
+        </AnimatePresence>
+      </main>
+
+      <CommandPalette open={cmd} onClose={() => setCmd(false)} />
+      <Toaster />
+    </div>
+  )
+}
+
+function roleLabel(r: Role) {
+  if (r.kind === 'lead') return { name: LEAD_NAME.split(' · ')[0], sub: 'Packaging procurement', av: 'CL', tone: '#131719' }
+  const bu = BU_BY_ID[r.bu]
+  return { name: bu.requesters[0], sub: `${bu.name} · ${bu.erp}`, av: bu.short, tone: BU_TONE[bu.id] }
+}
+
+function RoleSwitcher({ role }: { role: Role }) {
+  const setRole = useStore((s) => s.setRole)
+  const toast = useStore((s) => s.toast)
+  const nav = useNavigate()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const h = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('mousedown', h)
+    document.addEventListener('keydown', k)
+    return () => {
+      document.removeEventListener('mousedown', h)
+      document.removeEventListener('keydown', k)
+    }
+  }, [open])
+  const cur = roleLabel(role)
+  const choose = (r: Role) => {
+    setRole(r)
+    setOpen(false)
+    const l = roleLabel(r)
+    toast(`Viewing as ${l.name} — ${l.sub}`, 'info')
+    nav(r.kind === 'lead' ? '/queue' : '/request')
+  }
+  return (
+    <div className="role" ref={ref}>
+      <div className="role__eyebrow mono">Viewing as</div>
+      <button className="role__btn" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="menu">
+        <Avatar text={cur.av} tone={cur.tone} />
+        <span className="role__text">
+          <span className="role__name">{cur.name}</span>
+          <span className="role__sub">{cur.sub}</span>
+        </span>
+        <Icon name="swap" size={15} />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            className="role__pop"
+            role="menu"
+            initial={{ opacity: 0, y: 6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.98 }}
+            transition={{ duration: 0.16 }}
+          >
+            <div className="role__head mono">Request as a business unit</div>
+            {BUS.map((b) => {
+              const on = role.kind === 'requester' && role.bu === b.id
+              return (
+                <button key={b.id} role="menuitem" className={`role__opt ${on ? 'is-on' : ''}`} onClick={() => choose({ kind: 'requester', bu: b.id })}>
+                  <Avatar text={b.short} tone={BU_TONE[b.id]} />
+                  <span className="role__text">
+                    <span className="role__name">
+                      {b.name} <span className={`role__seg role__seg--${b.segment}`}>{b.segment}</span>
+                    </span>
+                    <span className="role__sub">
+                      {b.what} · {b.erp}
+                    </span>
+                  </span>
+                  {on && <Icon name="check" size={15} />}
+                </button>
+              )
+            })}
+            <div className="role__head mono">Procurement</div>
+            <button role="menuitem" className={`role__opt ${role.kind === 'lead' ? 'is-on' : ''}`} onClick={() => choose({ kind: 'lead' })}>
+              <Avatar text="CL" tone="#131719" />
+              <span className="role__text">
+                <span className="role__name">Category Lead</span>
+                <span className="role__sub">Packaging · all four BUs</span>
+              </span>
+              {role.kind === 'lead' && <Icon name="check" size={15} />}
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+function Toaster() {
+  const toasts = useStore((s) => s.toasts)
+  const dismiss = useStore((s) => s.dismissToast)
+  return (
+    <div className="toaster" aria-live="polite">
+      <AnimatePresence>
+        {toasts.map((t) => (
+          <motion.button
+            key={t.id}
+            layout
+            className={`toast toast--${t.tone}`}
+            initial={{ opacity: 0, y: 12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6 }}
+            onClick={() => dismiss(t.id)}
+          >
+            <Icon name={t.tone === 'info' ? 'info' : 'check'} size={15} />
+            {t.text}
+          </motion.button>
+        ))}
+      </AnimatePresence>
+    </div>
+  )
+}

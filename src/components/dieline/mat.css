@@ -1,0 +1,273 @@
+.mat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--mat);
+  color: var(--mat-ink);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  isolation: isolate;
+  height: 100%;
+  --status: var(--mat-ink-3);
+}
+
+.mat::before {
+  /* faint vignette like light falling on a cutting mat */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 80% at 50% 35%, rgba(255, 255, 255, 0.04), transparent 60%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.mat--standard {
+  --status: var(--ok);
+}
+.mat--near {
+  --status: var(--near);
+}
+.mat--custom {
+  --status: var(--cyan);
+}
+
+.mat__stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.mat__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+}
+
+.mat__grid {
+  fill: none;
+  stroke: rgba(232, 239, 235, 0.055);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.mat__grid--major {
+  stroke: rgba(232, 239, 235, 0.11);
+}
+
+.mat__req path,
+.mat__ghost path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.mat:not(.is-dragging) .mat__req path,
+.mat:not(.is-dragging) .mat__ghost path {
+  transition: d 0.32s var(--ease);
+}
+
+.mat__cut {
+  stroke: var(--dieline);
+  stroke-width: 1.6;
+  fill: rgba(255, 79, 156, 0.035) !important;
+}
+.mat__fold {
+  stroke: var(--dieline);
+  stroke-width: 1.1;
+  stroke-dasharray: 5 3.5;
+  opacity: 0.85;
+}
+.mat__detail {
+  stroke: var(--mat-ink-2);
+  stroke-width: 0.9;
+}
+.mat__accent {
+  fill: rgba(232, 239, 235, 0.07) !important;
+  stroke: var(--mat-ink-3);
+  stroke-width: 0.8;
+  stroke-dasharray: 2 2;
+}
+
+.mat__ghost path {
+  stroke: rgba(232, 239, 235, 0.42);
+  stroke-width: 1.1;
+  stroke-dasharray: 3 4;
+}
+
+.mat__viewlabel {
+  fill: var(--mat-ink-3);
+  font-family: var(--mono);
+  text-anchor: middle;
+}
+
+/* registration marks — they carry the match state */
+.mat__reg circle,
+.mat__reg path {
+  fill: none;
+  stroke: var(--status);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+  transition: stroke 0.35s var(--ease);
+}
+.mat--standard .mat__reg {
+  animation: reg-lock 0.6s var(--ease);
+}
+@keyframes reg-lock {
+  0% {
+    opacity: 0.3;
+  }
+  40% {
+    opacity: 1;
+    filter: drop-shadow(0 0 6px var(--ok));
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* dimensions */
+.mat__dimext,
+.mat__dimline {
+  fill: none;
+  stroke: var(--mat-ink-3);
+  stroke-width: 0.9;
+  vector-effect: non-scaling-stroke;
+}
+.mat__dimpill {
+  fill: var(--mat);
+  stroke: var(--mat-rule);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.mat__dimtext {
+  fill: var(--mat-ink);
+  font-family: var(--mono);
+  font-weight: 500;
+  text-anchor: middle;
+}
+.mat__dim.is-diff .mat__dimpill {
+  fill: var(--near);
+  stroke: none;
+}
+.mat__dim.is-diff .mat__dimtext {
+  fill: #2a1a00;
+  font-weight: 600;
+}
+.mat__dim.is-diff .mat__dimline,
+.mat__dim.is-diff .mat__dimext {
+  stroke: var(--near);
+}
+.mat__dim.is-live .mat__dimpill {
+  stroke: var(--dieline);
+}
+
+/* handles */
+.mat__handle {
+  outline: none;
+}
+.mat__handle-hit {
+  fill: transparent;
+}
+.mat__handle-dot {
+  fill: var(--mat);
+  stroke: var(--dieline);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  transition: r 0.15s var(--ease), fill 0.15s;
+}
+.mat__handle-arrows {
+  fill: none;
+  stroke: var(--mat-ink);
+  stroke-width: 1.1;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.mat__handle:hover .mat__handle-dot,
+.mat__handle:focus-visible .mat__handle-dot {
+  fill: var(--dieline);
+}
+.mat__handle:hover .mat__handle-arrows,
+.mat__handle:focus-visible .mat__handle-arrows,
+.mat__handle.is-active .mat__handle-arrows {
+  opacity: 1;
+}
+.mat__handle.is-active .mat__handle-dot {
+  fill: var(--dieline);
+}
+.mat__handle.is-std .mat__handle-dot {
+  stroke: var(--ok);
+}
+.mat__handle.is-std.is-active .mat__handle-dot,
+.mat__handle.is-std:hover .mat__handle-dot {
+  fill: var(--ok);
+}
+.mat__handle:focus-visible .mat__handle-hit {
+  stroke: var(--dieline);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 2 2;
+}
+.mat__tip {
+  fill: var(--ink);
+  stroke: var(--dieline);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.mat__tip.is-std {
+  fill: var(--ok);
+  stroke: none;
+}
+.mat__tiptext {
+  fill: #fff;
+  font-family: var(--mono);
+  font-weight: 600;
+  text-anchor: middle;
+  letter-spacing: 0.04em;
+}
+.mat__tip.is-std + .mat__tiptext {
+  fill: #062a19;
+}
+
+/* compact thumbnails */
+.mat--compact {
+  border-radius: var(--r);
+}
+.mat--compact .mat__cut {
+  stroke-width: 1.2;
+}
+.mat--compact .mat__fold {
+  stroke-width: 0.9;
+  stroke-dasharray: 3 2.5;
+}
+.mat--compact .mat__detail {
+  stroke-width: 0.7;
+}
+
+/* line glyphs on paper */
+.glyph path {
+  fill: none;
+  stroke: currentColor;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.glyph__cut {
+  stroke-width: 1.4;
+}
+.glyph__fold {
+  stroke-width: 1;
+  stroke-dasharray: 2.5 2;
+  opacity: 0.7;
+}
+.glyph__detail {
+  stroke-width: 0.8;
+  opacity: 0.45;
+}
+.glyph__accent {
+  stroke-width: 0.7;
+  opacity: 0.4;
+}

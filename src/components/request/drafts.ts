@@ -1,0 +1,173 @@
+import { addWeeks, format } from 'date-fns'
+import { PACK_BY_ID } from '../../data/catalog'
+import type { BUId, PackTypeId, RequestDraft, Spec } from '../../data/types'
+
+const inWeeks = (n: number) => format(addWeeks(new Date(), n), 'yyyy-MM-dd')
+
+export const DEFAULT_TYPE: Record<BUId, PackTypeId> = {
+  alfoah: 'tray',
+  bmb: 'pouch',
+  aafb: 'label',
+  gm: 'pouch',
+}
+
+export function fromSpec(spec: Spec, bu: BUId, product = ''): RequestDraft {
+  return {
+    bu,
+    product,
+    packType: spec.packType,
+    dims: { ...spec.dims },
+    opts: { ...spec.opts },
+    colours: spec.colours,
+    artwork: 'repeat',
+    qty: spec.bands[1]?.min ?? spec.bands[0].min,
+    needBy: inWeeks(Math.ceil(spec.productionWeeks + 4)),
+    notes: '',
+  }
+}
+
+export function blankFor(type: PackTypeId, bu: BUId, specs: Spec[], keep?: Partial<RequestDraft>): RequestDraft {
+  const pick = specs.find((s) => s.packType === type && s.bus.includes(bu)) ?? specs.find((s) => s.packType === type)
+  if (pick) return { ...fromSpec(pick, bu), ...(keep ?? {}), packType: type, dims: { ...pick.dims }, opts: { ...pick.opts }, colours: pick.colours }
+  const pt = PACK_BY_ID[type]
+  return {
+    bu,
+    product: '',
+    packType: type,
+    dims: Object.fromEntries(pt.dims.map((d) => [d.key, Math.round((d.min + d.max) / 2)])),
+    opts: Object.fromEntries(pt.options.map((o) => [o.key, o.options[0]])),
+    colours: Math.min(4, pt.maxColours),
+    artwork: 'repeat',
+    qty: 10000,
+    needBy: inWeeks(8),
+    notes: '',
+    ...(keep ?? {}),
+  }
+}
+
+export interface Example {
+  key: 'exact' | 'near' | 'new'
+  label: string
+  hint: string
+  make: (specs: Spec[]) => RequestDraft
+}
+
+const bySpec = (specs: Spec[], code: string) => specs.find((s) => s.code === code) ?? specs[0]
+
+export function examplesFor(bu: BUId): Example[] {
+  if (bu === 'alfoah')
+    return [
+      {
+        key: 'exact',
+        label: 'Exact match',
+        hint: '9-cavity date tray, standard size',
+        make: (s) => ({ ...fromSpec(bySpec(s, 'TRY-01'), bu, 'Khalas dates 9-piece tray'), qty: 25000, needBy: inWeeks(7) }),
+      },
+      {
+        key: 'near',
+        label: 'Close to standard',
+        hint: 'Tray 6 mm longer than standard',
+        make: (s) => {
+          const d = fromSpec(bySpec(s, 'TRY-01'), bu, 'Medjool dates 9-piece tray')
+          return { ...d, dims: { ...d.dims, l: 186 }, qty: 25000, needBy: inWeeks(5) }
+        },
+      },
+      {
+        key: 'new',
+        label: 'Something new',
+        hint: '750 g soft-touch gift box for Ramadan',
+        make: (s) => {
+          const d = fromSpec(bySpec(s, 'RGD-02'), bu, 'Medjool gift box 750 g · Ramadan')
+          return {
+            ...d,
+            dims: { l: 272, w: 192, h: 58 },
+            opts: { ...d.opts, wrap: 'Soft-touch laminated', finish: 'Foil + emboss' },
+            artwork: 'new',
+            qty: 5000,
+            needBy: inWeeks(6),
+            notes: 'For Ramadan retail. Needs to sit with the 500 g box on shelf.',
+          }
+        },
+      },
+    ]
+  if (bu === 'bmb')
+    return [
+      {
+        key: 'exact',
+        label: 'Exact match',
+        hint: '250 g zip pouch, standard size',
+        make: (s) => ({ ...fromSpec(bySpec(s, 'SUP-02'), bu, 'Al Rifai roasted cashews 250 g'), qty: 25000, needBy: inWeeks(8) }),
+      },
+      {
+        key: 'near',
+        label: 'Close to standard',
+        hint: 'Pouch 5 mm narrower than standard',
+        make: (s) => {
+          const d = fromSpec(bySpec(s, 'SUP-02'), bu, 'Salted pistachios 250 g')
+          return { ...d, dims: { ...d.dims, w: 145 }, qty: 25000, needBy: inWeeks(6) }
+        },
+      },
+      {
+        key: 'new',
+        label: 'Something new',
+        hint: '300 g pouch — between two standards',
+        make: (s) => {
+          const d = fromSpec(bySpec(s, 'SUP-02'), bu, 'Kottouf mixed nuts 300 g')
+          return { ...d, dims: { w: 165, h: 240, g: 92 }, artwork: 'new', qty: 20000, needBy: inWeeks(4), notes: 'New SKU for the Eid range.' }
+        },
+      },
+    ]
+  if (bu === 'aafb')
+    return [
+      {
+        key: 'exact',
+        label: 'Exact match',
+        hint: '1 L juice label',
+        make: (s) => ({ ...fromSpec(bySpec(s, 'LBL-03'), bu, 'Juice 1 L label'), qty: 100000, needBy: inWeeks(8) }),
+      },
+      {
+        key: 'near',
+        label: 'Close to standard',
+        hint: 'Label 6 mm taller',
+        make: (s) => {
+          const d = fromSpec(bySpec(s, 'LBL-03'), bu, 'Juice 1 L label · new flavour')
+          return { ...d, dims: { ...d.dims, h: 86 }, qty: 100000, needBy: inWeeks(6) }
+        },
+      },
+      {
+        key: 'new',
+        label: 'Something new',
+        hint: 'Oval paper label',
+        make: (s) => {
+          const d = fromSpec(bySpec(s, 'LBL-03'), bu, 'Labneh tub lid label')
+          return { ...d, dims: { w: 110, h: 80 }, opts: { shape: 'Oval', material: 'Semi-gloss paper', finish: 'Matt varnish' }, artwork: 'new', qty: 50000 }
+        },
+      },
+    ]
+  return [
+    {
+      key: 'exact',
+      label: 'Exact match',
+      hint: '2 kg flour pouch',
+      make: (s) => ({ ...fromSpec(bySpec(s, 'SUP-05'), bu, 'Flour 2 kg retail pack'), qty: 50000, needBy: inWeeks(9) }),
+    },
+    {
+      key: 'near',
+      label: 'Close to standard',
+      hint: 'Shipper 10 mm taller',
+      make: (s) => {
+        const d = fromSpec(bySpec(s, 'SHP-04'), bu, 'Flour 10 × 1 kg case')
+        return { ...d, dims: { ...d.dims, h: 260 }, qty: 5000 }
+      },
+    },
+    {
+      key: 'new',
+      label: 'Something new',
+      hint: '5 kg flour pouch with handle',
+      make: (s) => {
+        const d = fromSpec(bySpec(s, 'SUP-05'), bu, 'Flour 5 kg family pack')
+        return { ...d, dims: { w: 280, h: 420, g: 130 }, artwork: 'new', qty: 20000, notes: 'Needs a carry handle.' }
+      },
+    },
+  ]
+}

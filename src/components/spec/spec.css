@@ -1,0 +1,220 @@
+.se__mat {
+  height: 320px;
+  margin: 8px;
+}
+.se__mat .mat {
+  border-radius: 12px;
+}
+.se__body {
+  padding: 10px 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.se__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.se__title {
+  margin: 6px 0 0;
+  font-size: 24px;
+  font-weight: 680;
+  font-stretch: 125%;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+.se__namerow {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.se__code {
+  width: 110px;
+}
+.se__name {
+  flex: 1;
+}
+.se__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.se__sec h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.se__bands {
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--card);
+}
+.se__bands th {
+  background: var(--paper);
+}
+.se__cell {
+  height: 30px;
+  width: 110px;
+  text-align: right;
+}
+.se__pct {
+  color: var(--ok-ink);
+}
+.se__fine {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.se__kv {
+  margin: 0;
+  display: grid;
+  gap: 0;
+  border-top: 1px solid var(--rule);
+}
+.se__kv > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+  border-bottom: 1px dashed var(--rule);
+  font-size: 13px;
+}
+.se__kv dt {
+  color: var(--ink-3);
+}
+.se__kv dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 540;
+}
+.se__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.se__edit {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.se__used {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.55;
+}
+.se__used b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.se__foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 0 4px;
+  background: linear-gradient(transparent, var(--paper) 30%);
+}
+
+/* ── spec cards ──────────────────────────────────────── */
+.specgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px;
+}
+.sc {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--rule);
+  background: var(--card);
+  overflow: hidden;
+  text-align: left;
+  padding: 0;
+  box-shadow: var(--shadow-1);
+  transition: transform 0.18s var(--ease), box-shadow 0.18s, border-color 0.18s;
+}
+.sc:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-2);
+  border-color: var(--rule-2);
+}
+.sc__mat {
+  height: 168px;
+  margin: 6px 6px 0;
+}
+.sc__body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+.sc__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sc__code {
+  font-size: 12px;
+  color: var(--magenta);
+  font-weight: 500;
+}
+.sc__name {
+  font-size: 14.5px;
+  font-weight: 620;
+  letter-spacing: -0.005em;
+}
+.sc__meta {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.sc__foot {
+  margin-top: auto;
+  padding-top: 10px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sc__price {
+  display: flex;
+  flex-direction: column;
+}
+.sc__price span {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.sc__price b {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 500;
+}
+.sc__bus {
+  display: flex;
+  gap: 3px;
+}
+.sc__bus .avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  font-size: 8.5px;
+}
+.sc__lead {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sc--new {
+  outline: 2px solid var(--magenta);
+  outline-offset: 2px;
+}

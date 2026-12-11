@@ -57,7 +57,8 @@ Running notes so any future chat can pick up where we left off.
 - Vercel's production branch is NOT this branch. Deploy to production by redeploying from this branch (target production).
 - v2 deployed (see v2 section).
 - /privacy page live (contact: owner's Gmail, approved). Deleting a card now also deletes its photos (unless a saved copy still uses them).
-- Next: user fills Google "Branding" page, then "Publish app" so anyone can sign in.
+- Google app published (In production); login works for other accounts.
+- Next idea (not approved yet): "v3 look" (lit table background, binder sleeves, industry colour glow, card depth, bolder headers, empty states). Mockups of 3 screens first.
 
 ## User preferences
 - Keep replies simple, bullets. Explain in depth only when asked.

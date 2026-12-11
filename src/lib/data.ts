@@ -4,7 +4,7 @@ import { customAlphabet } from "nanoid";
 import { db, schema } from "@/lib/db";
 import { colorFor, SEED_INDUSTRIES, shortFor, slugify } from "@/lib/industries";
 import { isKind, isPersonal, type Kind } from "@/lib/kinds";
-import { isEncrypted } from "@/lib/storage";
+import { isEncrypted, removeImages } from "@/lib/storage";
 import { isTier, type Tier } from "@/lib/tiers";
 
 const { cards, industries, shares, inbox, users } = schema;
@@ -140,12 +140,31 @@ export async function setCardImages(ownerId: string, id: string, images: CardIma
   if (images.imageUrl !== undefined) set.imageUrl = images.imageUrl;
   if (images.backImageUrl !== undefined) set.backImageUrl = images.backImageUrl;
   if (Object.keys(set).length === 0) return getCard(ownerId, id);
+  const before = await getCard(ownerId, id);
   const [row] = await db().update(cards).set(set).where(and(eq(cards.id, id), eq(cards.ownerId, ownerId))).returning();
+  if (row && before) await removeUnused([before.imageUrl, before.backImageUrl].filter((u) => u !== row.imageUrl && u !== row.backImageUrl));
   return row ?? null;
 }
 
+// Photos can be shared by copies of a card (someone saved yours), so only delete ones no card still uses.
+async function removeUnused(urls: (string | null)[]) {
+  const list = [...new Set(urls.filter((u): u is string => Boolean(u)))];
+  if (!list.length) return;
+  const stillUsed = new Set<string>();
+  for (const u of list) {
+    const ref = await db()
+      .select({ id: cards.id })
+      .from(cards)
+      .where(sql`${cards.imageUrl} = ${u} or ${cards.backImageUrl} = ${u} or ${cards.originalUrl} = ${u} or ${cards.backOriginalUrl} = ${u}`)
+      .limit(1);
+    if (ref.length) stillUsed.add(u);
+  }
+  await removeImages(list.filter((u) => !stillUsed.has(u)));
+}
+
 export async function deleteCard(ownerId: string, id: string) {
-  await db().delete(cards).where(and(eq(cards.id, id), eq(cards.ownerId, ownerId)));
+  const [row] = await db().delete(cards).where(and(eq(cards.id, id), eq(cards.ownerId, ownerId))).returning();
+  if (row) await removeUnused([row.imageUrl, row.backImageUrl, row.originalUrl, row.backOriginalUrl]);
 }
 
 export async function listCards(ownerId: string) {

@@ -56,7 +56,8 @@ Running notes so any future chat can pick up where we left off.
 - Google OAuth client made (project "My First Project"), in Testing mode: only listed test users can sign in.
 - Vercel's production branch is NOT this branch. Deploy to production by redeploying from this branch (target production).
 - v2 deployed (see v2 section).
-- Next: add a /privacy page, fill Google "Branding" page, then "Publish app" so anyone can sign in.
+- /privacy page live (contact: owner's Gmail, approved). Deleting a card now also deletes its photos (unless a saved copy still uses them).
+- Next: user fills Google "Branding" page, then "Publish app" so anyone can sign in.
 
 ## User preferences
 - Keep replies simple, bullets. Explain in depth only when asked.

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -37,6 +38,9 @@ export default function Landing() {
         }}
       >
         <button className="btn btn-primary w-full">Continue with Google</button>
+        <p className="pt-3 text-center text-[13px] text-muted">
+          <Link href="/privacy" className="underline underline-offset-4">Privacy</Link>
+        </p>
       </form>
     </main>
   );

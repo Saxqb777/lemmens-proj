@@ -1,6 +1,6 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { put } from "@vercel/blob";
+import { del, put } from "@vercel/blob";
 
 // Business card photos are stored as normal public files (unguessable links).
 // Personal cards (IDs, memberships) are encrypted before upload, so the stored file is useless on its own.
@@ -42,4 +42,11 @@ export async function loadImage(url: string) {
   const decipher = createDecipheriv("aes-256-gcm", key(), iv);
   decipher.setAuthTag(tag);
   return { data: Buffer.concat([decipher.update(data.subarray(12, data.length - 16)), decipher.final()]), type: "image/jpeg" };
+}
+
+// Deletes stored photos. Failures are ignored so a missing file never blocks a delete.
+export async function removeImages(urls: (string | null | undefined)[]) {
+  if (!process.env.BLOB_READ_WRITE_TOKEN) return;
+  const real = urls.filter((u): u is string => Boolean(u)).map((u) => (u.startsWith(ENC) ? u.slice(ENC.length) : u));
+  if (real.length) await del(real).catch(() => {});
 }

@@ -60,6 +60,7 @@ export default function SettingsPage() {
         }}
       >
         <button className="btn btn-ghost w-full">Sign out</button>
+        <Link href="/privacy" className="mt-4 block text-center text-[13px] text-muted underline underline-offset-4">Privacy</Link>
       </form>
     </div>
   );

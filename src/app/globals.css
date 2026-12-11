@@ -1,0 +1,157 @@
+@import "tailwindcss";
+
+/* Dark is the base; light applies when chosen, or when "system" and the phone is in light mode. */
+:root {
+  --bg: #0f0f0e;
+  --bg2: #0b0b0a;
+  --surface: #1a1a18;
+  --line: #2e2d2a;
+  --divider: #23221f;
+  --line-strong: #3a3935;
+  --text: #edebe6;
+  --text2: #d6d3cb;
+  --muted: #9c9a93;
+  --accent: #ff6a3d;
+  --on-accent: #17110c;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f7f5f0;
+  --bg2: #ece9e2;
+  --surface: #ffffff;
+  --line: #d9d5cc;
+  --divider: #e5e1d9;
+  --line-strong: #c4bfb4;
+  --text: #1a1917;
+  --text2: #3a3834;
+  --muted: #67645e;
+  --accent: #f0602f;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]):not([data-theme="light"]) {
+    --bg: #f7f5f0;
+    --bg2: #ece9e2;
+    --surface: #ffffff;
+    --line: #d9d5cc;
+    --divider: #e5e1d9;
+    --line-strong: #c4bfb4;
+    --text: #1a1917;
+    --text2: #3a3834;
+    --muted: #67645e;
+    --accent: #f0602f;
+    color-scheme: light;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg2: var(--bg2);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-divider: var(--divider);
+  --color-line-strong: var(--line-strong);
+  --color-text: var(--text);
+  --color-text2: var(--text2);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --font-sans: var(--font-instrument), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+}
+body {
+  font-family: var(--font-instrument), system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.label {
+  font-family: var(--font-plex-mono), ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.field {
+  height: 46px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+  outline: none;
+}
+.field:focus {
+  border-color: var(--text);
+}
+textarea.field {
+  height: auto;
+  min-height: 84px;
+  padding: 12px 14px;
+  line-height: 1.4;
+}
+
+.btn {
+  height: 52px;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 20px;
+  transition: opacity 0.15s, transform 0.1s;
+}
+.btn:active {
+  transform: scale(0.98);
+}
+.btn:disabled {
+  opacity: 0.5;
+}
+.btn-primary {
+  background: var(--text);
+  color: var(--bg);
+}
+.btn-accent {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.btn-ghost {
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+}
+
+@keyframes cdx-sweep {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(240%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -42,7 +42,12 @@ Running notes so any future chat can pick up where we left off.
 ## Status log
 - Old "Keyline" project removed (still in git history / main).
 - v1 code written; build, lint and typecheck pass.
-- Pending: create Neon DB, Vercel project + Blob store, env vars, Google OAuth client, first deploy.
+- Live: https://carddex-ruddy.vercel.app (Vercel project "carddex", team saxqb777s-projects).
+- Neon project "carddex" (id gentle-firefly-48589991), tables created from `drizzle/0000_init.sql`.
+- Vercel Blob store "carddex-scans". All env vars set on Vercel.
+- Google OAuth client made (project "My First Project"), in Testing mode: only listed test users can sign in.
+- Vercel's production branch is NOT this branch. Deploy to production by redeploying from this branch (target production).
+- Next: add a /privacy page, fill Google "Branding" page, then "Publish app" so anyone can sign in.
 
 ## User preferences
 - Keep replies simple, bullets. Explain in depth only when asked.

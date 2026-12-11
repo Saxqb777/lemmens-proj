@@ -68,7 +68,7 @@ export function InboxWatcher() {
         >
           <div className="flex flex-col items-center gap-1 text-center">
             <span className="label">Card received</span>
-            <span className="text-2xl font-semibold tracking-tight">{current.fromName}</span>
+            <span className="display text-[32px]">{current.fromName}</span>
           </div>
           <div className="relative" style={{ width: 240 }}>
             {/* A faint trail behind the card as it flies in */}

@@ -69,7 +69,7 @@ export function SharedCard({
       </motion.div>
 
       <div className="flex flex-col items-center gap-1 text-center">
-        <h1 className="text-2xl font-semibold tracking-tight">{card.name}</h1>
+        <h1 className="display text-[32px]">{card.name}</h1>
         <p className="text-sm text-muted">{[card.title, card.company].filter(Boolean).join(" · ")}</p>
       </div>
 

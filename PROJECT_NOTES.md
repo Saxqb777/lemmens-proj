@@ -58,7 +58,12 @@ Running notes so any future chat can pick up where we left off.
 - v2 deployed (see v2 section).
 - /privacy page live (contact: owner's Gmail, approved). Deleting a card now also deletes its photos (unless a saved copy still uses them).
 - Google app published (In production); login works for other accounts.
-- Next idea (not approved yet): "v3 look" (lit table background, binder sleeves, industry colour glow, card depth, bolder headers, empty states). Mockups of 3 screens first.
+- v3 built (pushed, NOT deployed yet; waiting for user OK on screenshots/video):
+  - 3 styles in Settings: Collector (default, trading-card), Premium (dark glass), Bright (pastel). `src/components/Look.tsx`, CSS vars in globals.css use light-dark().
+  - Crop: AI corners snapped to real edges (`src/lib/edges.ts`), cut from a 2000px photo (sharper). Also used by "Fix the crop".
+  - Scan reveal per style (`src/components/Reveal.tsx`): pack opening / spotlight / bounce. Bigger lift-out.
+  - Binder: sleeves, deal-in fixed (was off on load), bold headers, empty-state ghost cards, colour glow on card page.
+  - Reduce Motion: no longer kills all CSS animation; only page slides are calmed. Motion still skips big moves.
 
 ## User preferences
 - Keep replies simple, bullets. Explain in depth only when asked.

@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: PageProps<"/c/[code]">): Prom
 function Expired() {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-3 px-8 text-center">
-      <h1 className="text-2xl font-semibold tracking-tight">This link has expired</h1>
+      <h1 className="display text-[30px]">This link has expired</h1>
       <p className="text-sm leading-relaxed text-muted">It ran out or the owner cancelled it. Ask them to send a new one.</p>
       <Link href="/" className="pt-2 text-sm underline underline-offset-4">What is CardDex?</Link>
     </div>

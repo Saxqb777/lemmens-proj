@@ -1,3 +1,5 @@
+import { snapQuadPx, toGray } from "./edges";
+
 // Cuts a card out of a photo and flattens it, even when the photo was taken at an angle.
 // Corners are given as fractions of the photo (0..1), in order: top-left, top-right, bottom-right, bottom-left.
 
@@ -96,7 +98,7 @@ export function loadImage(src: string) {
 }
 
 // Returns the flattened card as a JPEG, plus its width/height ratio.
-export async function cutOut(photoSrc: string, q: Quad, longSide = 1100) {
+export async function cutOut(photoSrc: string, q: Quad, longSide = 1400) {
   const img = await loadImage(photoSrc);
   const W = img.naturalWidth;
   const H = img.naturalHeight;
@@ -108,6 +110,9 @@ export async function cutOut(photoSrc: string, q: Quad, longSide = 1100) {
   const sdata = sctx.getImageData(0, 0, W, H).data;
 
   const aspect = quadAspect(q, W, H);
+  // Never blow the card up past the pixels the photo really has: that only adds blur.
+  const cardPx = Math.max(Math.hypot((q[1].x - q[0].x) * W, (q[1].y - q[0].y) * H), Math.hypot((q[3].x - q[0].x) * W, (q[3].y - q[0].y) * H));
+  longSide = Math.round(Math.min(longSide, Math.max(700, cardPx * 1.15)));
   const outW = Math.round(aspect >= 1 ? longSide : longSide * aspect);
   const outH = Math.round(aspect >= 1 ? longSide / aspect : longSide);
   const quadPx = q.map((p) => ({ x: p.x * W, y: p.y * H }));
@@ -153,4 +158,25 @@ export async function cutOut(photoSrc: string, q: Quad, longSide = 1100) {
   octx.putImageData(odata, 0, 0);
   const blob = await new Promise<Blob>((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not cut out the card."))), "image/jpeg", 0.9));
   return { blob, url: URL.createObjectURL(blob), aspect: outW / outH };
+}
+
+// Moves a rough outline onto the card's real edges in the photo. Falls back to the rough outline side by side.
+export async function snapQuad(photoSrc: string, q: Quad): Promise<Quad> {
+  try {
+    const img = await loadImage(photoSrc);
+    const scale = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth * scale);
+    const h = Math.round(img.naturalHeight * scale);
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(img, 0, 0, w, h);
+    const gray = toGray(ctx.getImageData(0, 0, w, h).data, w, h);
+    const px = snapQuadPx(gray, q.map((p) => ({ x: p.x * w, y: p.y * h })));
+    const out = px.map((p) => ({ x: clamp01(p.x / w), y: clamp01(p.y / h) })) as Quad;
+    return Math.abs(polyArea(out)) > 0.02 ? out : q;
+  } catch {
+    return q;
+  }
 }

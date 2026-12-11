@@ -51,9 +51,9 @@ export function ThemeToggle() {
 }
 
 const OPTIONS: { id: ThemeMode; label: string; desc: string; left: string; right: string }[] = [
-  { id: "system", label: "System", desc: "Matches your phone, day and night", left: "#F7F5F0", right: "#0F0F0E" },
-  { id: "light", label: "Light", desc: "Paper white", left: "#F7F5F0", right: "#FFFFFF" },
-  { id: "dark", label: "Dark", desc: "Warm near-black", left: "#0F0F0E", right: "#1A1A18" },
+  { id: "system", label: "System", desc: "Matches your phone, day and night", left: "#F5EFE2", right: "#110F1E" },
+  { id: "light", label: "Light", desc: "A lit, paper-white table", left: "#F5EFE2", right: "#FFFFFF" },
+  { id: "dark", label: "Dark", desc: "A dark table under a lamp", left: "#110F1E", right: "#1C1932" },
 ];
 
 export function ThemePicker() {

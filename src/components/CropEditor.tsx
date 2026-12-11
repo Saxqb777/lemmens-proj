@@ -39,7 +39,7 @@ export function CropEditor({ src, aspect, quad, onChange }: { src: string; aspec
       <img src={src} alt="Original photo" draggable={false} className="absolute inset-0 h-full w-full" />
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
         <path d={`M0,0 H100 V100 H0 Z M${pts.split(" ").join(" L")} Z`} fill="rgba(0,0,0,0.55)" fillRule="evenodd" />
-        <polygon points={pts} fill="none" stroke="#ff6a3d" strokeWidth="0.6" vectorEffect="non-scaling-stroke" style={{ strokeWidth: 2 }} />
+        <polygon points={pts} fill="none" stroke="var(--accent)" strokeWidth="0.6" vectorEffect="non-scaling-stroke" style={{ strokeWidth: 2 }} />
       </svg>
       {quad.map((p, i) => (
         <button
@@ -62,7 +62,7 @@ export function CropEditor({ src, aspect, quad, onChange }: { src: string; aspec
           className="absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center"
           style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }}
         >
-          <span className="h-5 w-5 rounded-full border-[3px] border-white bg-[#ff6a3d] shadow-[0_1px_6px_rgba(0,0,0,0.6)]" />
+          <span className="h-5 w-5 rounded-full border-[3px] border-white bg-accent shadow-[0_1px_6px_rgba(0,0,0,0.6)]" />
         </button>
       ))}
     </div>

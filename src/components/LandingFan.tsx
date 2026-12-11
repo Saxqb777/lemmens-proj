@@ -9,7 +9,7 @@ type Sample = { card: FaceCard; industry: FaceIndustry; rot: number; x: number; 
 export function LandingFan({ samples }: { samples: Sample[] }) {
   return (
     <div className="relative my-8 flex h-[320px] items-center justify-center">
-      <div aria-hidden className="pointer-events-none absolute inset-x-[-20%] inset-y-[-10%] bg-[radial-gradient(closest-side,rgba(255,106,61,0.16),transparent)]" />
+      <div aria-hidden className="pointer-events-none absolute inset-x-[-20%] inset-y-[-10%] bg-[radial-gradient(closest-side,var(--glow),transparent)]" />
       {samples.map((s, i) => (
         <motion.div
           key={s.card.num}

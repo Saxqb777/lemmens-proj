@@ -25,7 +25,7 @@ export function BottomNav() {
     >
       <div className="mx-auto flex max-w-md items-center justify-around pt-2.5">
         {item("/binder", "Binder", IconBinder)}
-        <Link href="/scan" aria-label="Scan a card" className="flex h-14 w-14 items-center justify-center rounded-full bg-accent text-on-accent shadow-[0_6px_20px_rgba(255,106,61,0.35)] transition-transform active:scale-90">
+        <Link href="/scan" aria-label="Scan a card" className="flex h-14 w-14 items-center justify-center rounded-full bg-accent text-on-accent shadow-[0_6px_20px_color-mix(in_srgb,var(--accent)_45%,transparent)] transition-transform active:scale-90">
           <IconScan size={26} />
         </Link>
         {item("/wallet", "My cards", IconWallet)}

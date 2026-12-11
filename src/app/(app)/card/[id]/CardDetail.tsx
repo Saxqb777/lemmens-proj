@@ -11,7 +11,7 @@ import { ShareSheet } from "@/components/ShareSheet";
 import { TiltCard } from "@/components/TiltCard";
 import { WalletCard } from "@/components/WalletCard";
 import { expiryText, isPersonal, KIND_LABEL, maskNumber, type Kind } from "@/lib/kinds";
-import { cutOut, defaultQuad, loadImage, quadFromAI, type Quad } from "@/lib/warp";
+import { cutOut, defaultQuad, loadImage, quadFromAI, snapQuad, type Quad } from "@/lib/warp";
 
 type Detail = {
   id: string;
@@ -100,7 +100,8 @@ export function CardDetail({ card, industry, links }: { card: Detail; industry: 
       const aspect = img.naturalWidth / img.naturalHeight;
       const res = await fetch(`/api/cards/${card.id}/corners`, { method: "POST" });
       const data = res.ok ? await res.json() : { front: [] };
-      const quad = quadFromAI(data.front) ?? defaultQuad(aspect);
+      const ai = quadFromAI(data.front);
+      const quad = ai ? await snapQuad(card.originalUrl, ai) : defaultQuad(aspect);
       const cut = await cutOut(card.originalUrl, quad);
       setCrop({ src: card.originalUrl, aspect, quad, preview: cut.url, blob: cut.blob });
     } catch {
@@ -169,7 +170,16 @@ export function CardDetail({ card, industry, links }: { card: Detail; industry: 
         </button>
       </div>
 
-      <div className="flex min-h-[340px] items-center justify-center">
+      <div className="relative flex min-h-[360px] items-center justify-center">
+        {/* The card's own colour, lighting the table behind it. */}
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none absolute h-[380px] w-[380px] rounded-full blur-3xl"
+          style={{ background: `radial-gradient(circle, ${personal ? "var(--accent)" : (industry?.color ?? "var(--accent)")}aa, transparent 62%)` }}
+          initial={{ opacity: 0, scale: 0.6 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.9, ease: "easeOut" }}
+        />
         <ViewTransition name={`card-${card.id}`} share="morph" default="none">
           <div>
             {personal ? (
@@ -217,18 +227,18 @@ export function CardDetail({ card, industry, links }: { card: Detail; industry: 
             { href: card.email ? `mailto:${card.email}` : null, label: "Email", Icon: IconMail },
           ].map(({ href, label, Icon }) =>
             href ? (
-              <a key={label} href={href} className="flex h-[60px] flex-col items-center justify-center gap-1 rounded-xl border border-line text-xs font-semibold transition-transform active:scale-95">
+              <a key={label} href={href} className="flex h-[60px] flex-col items-center justify-center gap-1 rounded-[var(--radius)] border border-line bg-surface/60 text-xs font-semibold backdrop-blur transition-transform active:scale-90">
                 <Icon size={18} />
                 {label}
               </a>
             ) : (
-              <span key={label} className="flex h-[60px] flex-col items-center justify-center gap-1 rounded-xl border border-line text-xs font-semibold opacity-40">
+              <span key={label} className="flex h-[60px] flex-col items-center justify-center gap-1 rounded-[var(--radius)] border border-line text-xs font-semibold opacity-40">
                 <Icon size={18} />
                 {label}
               </span>
             ),
           )}
-          <button onClick={() => setSharing(true)} className="flex h-[60px] flex-col items-center justify-center gap-1 rounded-xl border border-line text-xs font-semibold transition-transform active:scale-95">
+          <button onClick={() => setSharing(true)} className="flex h-[60px] flex-col items-center justify-center gap-1 rounded-[var(--radius)] border border-line bg-surface/60 text-xs font-semibold backdrop-blur transition-transform active:scale-90">
             <IconShare size={18} />
             Share
           </button>

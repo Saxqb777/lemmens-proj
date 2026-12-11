@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState, ViewTransition } from "react";
 import { CardFace, type FaceIndustry } from "@/components/CardFace";
 import { IconChevron, IconPlus, IconScan } from "@/components/icons";
+import { SPRING, useLook } from "@/components/Look";
 import { ShareSheet } from "@/components/ShareSheet";
 import { ThemeToggle } from "@/components/Theme";
 import { WalletCard } from "@/components/WalletCard";
@@ -26,13 +27,31 @@ type WCard = {
   imageUrl: string | null;
 };
 
-const deal = {
-  hidden: { opacity: 0, y: 26, rotate: -2 },
-  show: (i: number) => ({ opacity: 1, y: 0, rotate: 0, transition: { delay: 0.05 * i, type: "spring" as const, stiffness: 220, damping: 22 } }),
-};
+// Faint cards stacked on the table, waiting to be filled.
+function GhostStack() {
+  return (
+    <div aria-hidden="true" className="relative mx-auto h-[255px] w-[200px]">
+      {[-14, -5, 6].map((r, i) => (
+        <motion.div
+          key={r}
+          className="absolute inset-x-5 top-4 aspect-[5/7] w-[150px] rounded-[14px] border-2 border-dashed border-line-strong"
+          style={{ background: `color-mix(in srgb, var(--surface) ${40 + i * 20}%, transparent)` }}
+          initial={{ opacity: 0, y: 40, rotate: 0 }}
+          animate={{ opacity: 1, y: [0, -5, 0], rotate: r, x: (i - 1) * 16 }}
+          transition={{ opacity: { delay: 0.1 * i }, rotate: { type: "spring", stiffness: 160, damping: 14, delay: 0.1 * i }, x: { type: "spring", stiffness: 160, damping: 14, delay: 0.1 * i }, y: { duration: 4 + i, repeat: Infinity, ease: "easeInOut", delay: 1 + i * 0.3 } }}
+        />
+      ))}
+    </div>
+  );
+}
 
 export function WalletView({ cards, industries }: { cards: WCard[]; industries: FaceIndustry[] }) {
   const [sharing, setSharing] = useState(false);
+  const look = useLook();
+  const deal = {
+    hidden: { opacity: 0, y: 60, rotate: -6, scale: 0.9 },
+    show: (i: number) => ({ opacity: 1, y: 0, rotate: 0, scale: 1, transition: { ...SPRING[look], delay: 0.08 * i } }),
+  };
   const byId = new Map(industries.map((i) => [i.slug, i]));
   const business = cards.filter((c) => c.kind === "business");
   const main = business.find((c) => c.isPrimary) ?? business[0] ?? null;
@@ -49,11 +68,9 @@ export function WalletView({ cards, industries }: { cards: WCard[]; industries: 
   return (
     <div className="flex flex-col gap-6 px-5 pt-6">
       <div className="flex items-center justify-between">
-        <div className="flex flex-col gap-0.5">
-          <h1 className="text-2xl font-semibold tracking-tight">My cards</h1>
-          <span className="font-mono text-xs text-muted">
-            {cards.length} {cards.length === 1 ? "card" : "cards"}
-          </span>
+        <div className="flex items-end gap-3">
+          <h1 className="display text-[40px]">My cards</h1>
+          {cards.length > 0 && <span className="mb-1.5 rounded-full bg-accent px-2.5 py-0.5 font-mono text-xs font-semibold text-on-accent">{cards.length}</span>}
         </div>
         <div className="flex gap-2">
           <ThemeToggle />
@@ -64,7 +81,7 @@ export function WalletView({ cards, industries }: { cards: WCard[]; industries: 
       </div>
 
       {soon.length > 0 && (
-        <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-1 rounded-xl border border-[#ff6a3d55] bg-[#ff6a3d14] px-4 py-3 text-sm">
+        <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-1 rounded-[var(--radius)] border px-4 py-3 text-sm" style={{ borderColor: "color-mix(in srgb, var(--accent) 45%, transparent)", background: "color-mix(in srgb, var(--accent) 10%, transparent)" }}>
           {soon.map((c) => (
             <Link key={c.id} href={`/card/${c.id}`} className="flex justify-between gap-3">
               <span>{c.docLabel || c.company || c.name}</span>
@@ -75,12 +92,15 @@ export function WalletView({ cards, industries }: { cards: WCard[]; industries: 
       )}
 
       {main ? (
-        <section className="flex flex-col items-center gap-4">
-          <motion.div custom={n++} variants={deal} initial="hidden" animate="show" className="w-[220px]">
+        <section className="relative flex flex-col items-center gap-4">
+          {/* Coloured light behind the main card, from its industry. */}
+          <div aria-hidden="true" className="pointer-events-none absolute -top-6 h-[320px] w-[320px] rounded-full blur-3xl" style={{ background: `radial-gradient(circle, ${byId.get(main.industry)?.color ?? "var(--accent)"}66, transparent 65%)` }} />
+          <motion.div custom={n++} variants={deal} initial="hidden" animate="show" className="relative w-[230px]">
             <Link href={`/card/${main.id}`} className="block transition-transform active:scale-[0.97]">
               <ViewTransition name={`card-${main.id}`} share="morph" default="none">
-                <div>
+                <div className="relative overflow-hidden rounded-[4.5%]">
                   <CardFace card={main} industry={byId.get(main.industry)} shine={main.tier === "foil" ? 0.3 : 0.12} />
+                  <span className="glint" style={{ ["--glint-delay" as string]: "0.6s" }} />
                 </div>
               </ViewTransition>
             </Link>
@@ -90,9 +110,10 @@ export function WalletView({ cards, industries }: { cards: WCard[]; industries: 
           <ShareSheet cardId={main.id} open={sharing} onClose={() => setSharing(false)} title="Share your card" defaultAskBack />
         </section>
       ) : (
-        <section className="flex flex-col gap-3 rounded-2xl border border-line p-5">
-          <span className="text-base font-semibold">Add your business card</span>
-          <span className="text-sm text-muted">Scan the one you have, or make one if you don&apos;t have a paper card. Then share it by QR or link.</span>
+        <section className="flex flex-col items-center gap-2 pt-2 text-center">
+          <GhostStack />
+          <span className="display text-[24px]">Your card goes here</span>
+          <span className="max-w-[280px] text-sm text-muted">Scan the one you have, or make one if you don&apos;t have a paper card. Then share it by QR or link.</span>
         </section>
       )}
 
@@ -109,7 +130,7 @@ export function WalletView({ cards, industries }: { cards: WCard[]; industries: 
 
       {otherBusiness.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h2 className="text-[17px] font-semibold">Other business cards</h2>
+          <h2 className="display text-[22px]">Other business cards</h2>
           <div className="grid grid-cols-2 gap-3.5">
             {otherBusiness.map((c) => (
               <motion.div key={c.id} custom={n++} variants={deal} initial="hidden" animate="show" whileTap={{ scale: 0.97 }}>
@@ -129,7 +150,7 @@ export function WalletView({ cards, industries }: { cards: WCard[]; industries: 
       {personalGroups.map((g) => (
         <section key={g.kind} className="flex flex-col gap-3">
           <div className="flex items-baseline justify-between">
-            <h2 className="text-[17px] font-semibold">{KIND_PLURAL[g.kind]}</h2>
+            <h2 className="display text-[22px]">{KIND_PLURAL[g.kind]}</h2>
             <span className="label">Private</span>
           </div>
           <div className="flex flex-col gap-3">

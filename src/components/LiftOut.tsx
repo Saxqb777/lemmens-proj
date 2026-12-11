@@ -21,7 +21,7 @@ export function LiftOut({
   onDone: () => void;
 }) {
   useEffect(() => {
-    const t = setTimeout(onDone, 1700);
+    const t = setTimeout(onDone, 2300);
     return () => clearTimeout(t);
   }, [onDone]);
 
@@ -45,9 +45,9 @@ export function LiftOut({
         src={photo}
         alt=""
         className="absolute inset-0 h-full w-full"
-        initial={{ filter: "blur(0px) brightness(1)" }}
-        animate={{ filter: "blur(8px) brightness(0.35)" }}
-        transition={{ delay: 0.45, duration: 0.7 }}
+        initial={{ filter: "blur(0px) brightness(1)", scale: 1 }}
+        animate={{ filter: "blur(10px) brightness(0.3)", scale: 1.06 }}
+        transition={{ delay: 0.55, duration: 0.8 }}
       />
       {/* The edge being traced before the lift. */}
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
@@ -56,10 +56,11 @@ export function LiftOut({
           fill="none"
           stroke="#ff6a3d"
           vectorEffect="non-scaling-stroke"
-          strokeWidth={2}
+          strokeWidth={3}
+          style={{ filter: "drop-shadow(0 0 6px var(--accent))", stroke: "var(--accent)" }}
           initial={{ pathLength: 0, opacity: 1 }}
           animate={{ pathLength: 1, opacity: 0 }}
-          transition={{ pathLength: { duration: 0.45 }, opacity: { delay: 0.55, duration: 0.3 } }}
+          transition={{ pathLength: { duration: 0.55, ease: "easeInOut" }, opacity: { delay: 0.7, duration: 0.3 } }}
         />
       </svg>
       <motion.img
@@ -67,9 +68,22 @@ export function LiftOut({
         alt="Your card, cut out"
         className="absolute rounded-[6px]"
         style={{ translateX: "-50%", translateY: "-50%" }}
-        initial={{ left: `${cx * 100}%`, top: `${cy * 100}%`, width: `${startW * 100}%`, height: `${startH * 100}%`, rotate: angle, opacity: 0, boxShadow: "0 0 0 rgba(0,0,0,0)" }}
-        animate={{ left: "50%", top: "50%", width: `${endW * 100}%`, height: `${endH * 100}%`, rotate: 0, opacity: 1, boxShadow: "0 24px 50px rgba(0,0,0,0.6)" }}
-        transition={{ opacity: { delay: 0.4, duration: 0.15 }, default: { delay: 0.55, type: "spring", stiffness: 90, damping: 15 } }}
+        initial={{ left: `${cx * 100}%`, top: `${cy * 100}%`, width: `${startW * 100}%`, height: `${startH * 100}%`, rotate: angle, opacity: 0, scale: 1, boxShadow: "0 0 0 rgba(0,0,0,0)" }}
+        animate={{ left: "50%", top: "50%", width: `${endW * 100}%`, height: `${endH * 100}%`, rotate: 0, opacity: 1, scale: [1, 1.18, 1], boxShadow: "0 40px 70px rgba(0,0,0,0.7)" }}
+        transition={{
+          opacity: { delay: 0.5, duration: 0.15 },
+          scale: { delay: 0.65, duration: 1.1, times: [0, 0.45, 1], ease: "easeInOut" },
+          default: { delay: 0.65, type: "spring", stiffness: 70, damping: 12 },
+        }}
+      />
+      {/* A ring of light when the card settles. */}
+      <motion.div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-[10px] border-2"
+        style={{ width: `${endW * 100}%`, height: `${endH * 100}%`, borderColor: "var(--accent)" }}
+        initial={{ opacity: 0, scale: 1 }}
+        animate={{ opacity: [0, 0.9, 0], scale: [1, 1.15, 1.3] }}
+        transition={{ delay: 1.55, duration: 0.6, ease: "easeOut" }}
       />
     </div>
   );

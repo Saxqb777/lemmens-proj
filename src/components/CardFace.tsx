@@ -13,16 +13,16 @@ export type FaceCard = {
 export type FaceIndustry = { slug: string; short: string; color: string };
 
 const FRAME: Record<Tier, { frame: string; bevel: string; text: string; n: number }> = {
-  standard: { frame: "#2B2A27", bevel: "none", text: "#9C9A93", n: 1 },
-  matte: { frame: "#4A4842", bevel: "none", text: "#C9C6BE", n: 2 },
+  standard: { frame: "var(--tier-standard, #2B2A27)", bevel: "none", text: "#9C9A93", n: 1 },
+  matte: { frame: "var(--tier-matte, #4A4842)", bevel: "none", text: "#C9C6BE", n: 2 },
   embossed: {
-    frame: "#6A665E",
+    frame: "var(--tier-embossed, #6A665E)",
     bevel: "inset 0 0.8cqw 0 rgba(255,255,255,0.22), inset 0 -0.8cqw 0 rgba(0,0,0,0.45)",
     text: "#E4E0D6",
     n: 3,
   },
   foil: {
-    frame: "linear-gradient(135deg, #A8802E, #F1D98B 35%, #C9A24A 55%, #F6E3A1 75%, #A8802E)",
+    frame: "var(--tier-foil, linear-gradient(135deg, #A8802E, #F1D98B 35%, #C9A24A 55%, #F6E3A1 75%, #A8802E))",
     bevel: "inset 0 0.6cqw 0 rgba(255,255,255,0.35)",
     text: "#E9C96B",
     n: 4,

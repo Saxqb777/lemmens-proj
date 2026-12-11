@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { auth, signIn, signOut } from "@/auth";
 import { IconBack } from "@/components/icons";
 import { PinSettings } from "@/components/PinSettings";
+import { StylePicker } from "@/components/Look";
 import { ThemePicker } from "@/components/Theme";
 import { userIdOrRedirect } from "@/lib/session";
 
@@ -42,10 +43,14 @@ export default function SettingsPage() {
         <Link href="/wallet" aria-label="Back" className="flex h-11 w-11 items-center justify-center rounded-full border border-line">
           <IconBack size={18} />
         </Link>
-        <h1 className="text-xl font-semibold">Settings</h1>
+        <h1 className="display text-[28px]">Settings</h1>
       </div>
       <section className="flex flex-col gap-3">
-        <h2 className="text-[17px] font-semibold">Appearance</h2>
+        <h2 className="text-[17px] font-semibold">Style</h2>
+        <StylePicker />
+      </section>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-[17px] font-semibold">Light or dark</h2>
         <ThemePicker />
         <p className="text-sm leading-relaxed text-muted">Cards look the same in both themes, like real cards on a light or dark table. Only the app around them changes.</p>
       </section>

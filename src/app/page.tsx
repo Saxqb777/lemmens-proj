@@ -20,13 +20,13 @@ async function SignedInRedirect() {
 
 export default function Landing() {
   return (
-    <main className="grain relative mx-auto flex min-h-dvh max-w-md flex-col overflow-hidden px-6 pb-10 pt-12">
+    <main className="relative mx-auto flex min-h-dvh max-w-md flex-col overflow-hidden px-6 pb-10 pt-12">
       <Suspense fallback={null}>
         <SignedInRedirect />
       </Suspense>
       <span className="text-[17px] font-semibold tracking-tight">CardDex</span>
       <LandingFan samples={SAMPLES} />
-      <h1 className="text-[32px] font-semibold leading-[1.1] tracking-tight">Every business card you get, kept like a collectible.</h1>
+      <h1 className="display text-[40px]">Every business card you get, kept like a collectible.</h1>
       <p className="mt-3 text-[15px] leading-relaxed text-muted">
         Snap a card. CardDex reads it, files it by industry, and saves the contact to your phone in one tap. Share yours by QR or link, even with people who don&apos;t have the app.
       </p>

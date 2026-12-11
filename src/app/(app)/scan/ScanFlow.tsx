@@ -7,11 +7,13 @@ import { CardFace } from "@/components/CardFace";
 import { CropEditor } from "@/components/CropEditor";
 import { IconClose, IconPhoto } from "@/components/icons";
 import { LiftOut } from "@/components/LiftOut";
+import { useLook } from "@/components/Look";
+import { Reveal } from "@/components/Reveal";
 import { WalletCard } from "@/components/WalletCard";
 import { shrinkImage } from "@/lib/image";
 import { isPersonal, KIND_LABEL, KINDS, type Kind } from "@/lib/kinds";
 import { TIER_LABEL, TIERS, type Tier } from "@/lib/tiers";
-import { cutOut, defaultQuad, loadImage, quadFromAI, type Quad } from "@/lib/warp";
+import { cutOut, defaultQuad, loadImage, quadFromAI, snapQuad, type Quad } from "@/lib/warp";
 
 type Ind = { slug: string; label: string; short: string; color: string };
 type Fields = {
@@ -32,7 +34,8 @@ type Fields = {
   metOn: string;
   note: string;
 };
-type Side = { photo: Blob; url: string; aspect: number; quad: Quad; cut: { blob: Blob; url: string; aspect: number } | null };
+// photo: small copy the AI reads. hi: sharper copy the card is cut from and kept as the original.
+type Side = { photo: Blob; url: string; hi: Blob; hiUrl: string; aspect: number; quad: Quad; cut: { blob: Blob; url: string; aspect: number } | null };
 type Saved = { id: string; num: number; industry: string; imageUrl: string | null };
 type Step = "capture" | "reading" | "lift" | "review" | "saving" | "reveal";
 
@@ -50,6 +53,7 @@ export function ScanFlow({ industries, mine = false }: { industries: Ind[]; mine
   const [saved, setSaved] = useState<Saved | null>(null);
   const [camOn, setCamOn] = useState(false);
   const [editSide, setEditSide] = useState<number | null>(null);
+  const look = useLook();
 
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -83,12 +87,13 @@ export function ScanFlow({ industries, mine = false }: { industries: Ind[]; mine
     };
   }, [step]);
 
-  async function addPhoto(blob: Blob) {
-    const small = await shrinkImage(blob);
+  async function addPhoto(source: Blob | HTMLCanvasElement) {
+    const [small, hi] = await Promise.all([shrinkImage(source), shrinkImage(source, 2000, 0.86)]);
     const url = URL.createObjectURL(small);
+    const hiUrl = URL.createObjectURL(hi);
     const img = await loadImage(url);
     const aspect = img.naturalWidth / img.naturalHeight;
-    setSides((s) => [...s, { photo: small, url, aspect, quad: defaultQuad(aspect), cut: null }].slice(0, 2));
+    setSides((s) => [...s, { photo: small, url, hi, hiUrl, aspect, quad: defaultQuad(aspect), cut: null }].slice(0, 2));
     buzz(20);
   }
 
@@ -99,7 +104,7 @@ export function ScanFlow({ industries, mine = false }: { industries: Ind[]; mine
       c.width = v.videoWidth;
       c.height = v.videoHeight;
       c.getContext("2d")!.drawImage(v, 0, 0);
-      await addPhoto(await shrinkImage(c));
+      await addPhoto(c);
     } else {
       fileCam.current?.click();
     }
@@ -125,8 +130,9 @@ export function ScanFlow({ industries, mine = false }: { industries: Ind[]; mine
       const quads = [quadFromAI(f.front_corners), quadFromAI(f.back_corners)];
       const next = await Promise.all(
         sides.map(async (s, i) => {
-          const quad = quads[i] ?? defaultQuad(s.aspect);
-          const cut = await cutOut(s.url, quad).catch(() => null);
+          const ai = quads[i];
+          const quad = ai ? await snapQuad(s.hiUrl, ai) : defaultQuad(s.aspect);
+          const cut = await cutOut(s.hiUrl, quad).catch(() => null);
           return { ...s, quad, cut };
         }),
       );
@@ -167,7 +173,7 @@ export function ScanFlow({ industries, mine = false }: { industries: Ind[]; mine
     recut.current = setTimeout(async () => {
       const s = sides[i];
       if (!s) return;
-      const cut = await cutOut(s.url, quad).catch(() => null);
+      const cut = await cutOut(s.hiUrl, quad).catch(() => null);
       if (cut) setSides((all) => all.map((x, k) => (k === i ? { ...x, quad, cut } : x)));
     }, 220);
   }
@@ -187,11 +193,11 @@ export function ScanFlow({ industries, mine = false }: { industries: Ind[]; mine
     const [front, back] = sides;
     if (front) {
       fd.append("front", front.cut?.blob ?? front.photo, "front.jpg");
-      fd.append("frontOriginal", front.photo, "front-original.jpg");
+      fd.append("frontOriginal", front.hi, "front-original.jpg");
     }
     if (back) {
       fd.append("back", back.cut?.blob ?? back.photo, "back.jpg");
-      fd.append("backOriginal", back.photo, "back-original.jpg");
+      fd.append("backOriginal", back.hi, "back-original.jpg");
     }
     try {
       const res = await fetch("/api/cards", { method: "POST", body: fd });
@@ -209,6 +215,7 @@ export function ScanFlow({ industries, mine = false }: { industries: Ind[]; mine
   function reset() {
     sides.forEach((s) => {
       URL.revokeObjectURL(s.url);
+      URL.revokeObjectURL(s.hiUrl);
       if (s.cut) URL.revokeObjectURL(s.cut.url);
     });
     setSides([]);
@@ -245,7 +252,7 @@ export function ScanFlow({ industries, mine = false }: { industries: Ind[]; mine
                 <div
                   className="absolute inset-x-0 top-0 h-1/3"
                   style={{
-                    background: "linear-gradient(180deg, transparent, rgba(255,106,61,0.22) 70%, rgba(255,170,140,0.9) 98%, transparent)",
+                    background: "linear-gradient(180deg, transparent, color-mix(in srgb, var(--accent) 22%, transparent) 70%, var(--accent) 98%, transparent)",
                     animation: "cdx-scanline 1.6s cubic-bezier(.45,0,.55,1) infinite",
                   }}
                 />
@@ -272,7 +279,7 @@ export function ScanFlow({ industries, mine = false }: { industries: Ind[]; mine
             <div className="pointer-events-none absolute left-[8%] right-[8%] top-1/2 aspect-[1.6/1] -translate-y-1/2 rounded-lg">
               {/* Corner brackets instead of a full box: lighter, more like a real scanner. */}
               {["left-0 top-0 border-l-2 border-t-2", "right-0 top-0 border-r-2 border-t-2", "left-0 bottom-0 border-l-2 border-b-2", "right-0 bottom-0 border-r-2 border-b-2"].map((c) => (
-                <span key={c} className={`absolute h-7 w-7 rounded-[3px] border-[#ff6a3d] ${c}`} />
+                <span key={c} className={`absolute h-7 w-7 rounded-[3px] border-accent ${c}`} />
               ))}
             </div>
           )}
@@ -325,8 +332,8 @@ export function ScanFlow({ industries, mine = false }: { industries: Ind[]; mine
         <div className="w-full max-w-md">
           <LiftOut photo={front.url} photoAspect={front.aspect} quad={front.quad} cut={front.cut.url} cutAspect={front.cut.aspect} onDone={liftDone} />
         </div>
-        <motion.span className="label" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.6 }}>
-          Card found
+        <motion.span className="display text-[26px]" initial={{ opacity: 0, y: 10, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: 1.3, type: "spring", stiffness: 300, damping: 18 }}>
+          Got it!
         </motion.span>
       </div>
     );
@@ -340,41 +347,22 @@ export function ScanFlow({ industries, mine = false }: { industries: Ind[]; mine
     const i = ind(saved.industry);
     return (
       <div className="flex min-h-dvh flex-col items-center px-6 pb-10 pt-12">
-        <motion.span className="label" initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ color: !personal && fields.tier === "foil" ? "#C9A24A" : undefined }}>
+        <motion.span className="label" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.2 }} style={{ color: !personal && fields.tier === "foil" ? "#C9A24A" : undefined }}>
           {personal ? (fields.docLabel || KIND_LABEL[fields.kind]) : TIER_LABEL[fields.tier]}
         </motion.span>
-        <motion.h1 className="mt-1.5 text-[26px] font-semibold tracking-tight" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+        <motion.h1 className="display mt-1.5 text-[34px]" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.3 }}>
           {mine ? "Added to My cards" : "Added to your binder"}
         </motion.h1>
-        <div className="relative mt-10" style={{ width: personal ? 300 : 250, perspective: 1000 }}>
-          {/* Shadow on the table, growing as the card comes down. */}
-          <motion.span
-            aria-hidden="true"
-            className="absolute inset-x-6 -bottom-4 h-6 rounded-[50%] bg-black/50 blur-xl"
-            initial={{ opacity: 0, scaleX: 0.4 }}
-            animate={{ opacity: 1, scaleX: 1 }}
-            transition={{ delay: 0.25, duration: 0.5 }}
-          />
-          <motion.div
-            className="relative overflow-hidden rounded-xl"
-            initial={{ y: -120, scale: 1.18, rotateX: 35, rotateZ: -6, opacity: 0 }}
-            animate={{ y: 0, scale: 1, rotateX: 0, rotateZ: 0, opacity: 1 }}
-            transition={{ type: "spring", stiffness: 170, damping: 14, mass: 0.9 }}
-            onAnimationComplete={() => buzz([12, 30, 18])}
-          >
+        <div className="relative mt-10" style={{ width: personal ? 300 : 250 }}>
+          <Reveal look={look} aspect={personal ? "1.586 / 1" : "5 / 7"} rare={!personal && (fields.tier === "foil" || fields.tier === "embossed")}>
             {personal ? (
               <WalletCard card={{ ...fields, imageUrl: saved.imageUrl }} reveal shine={0.3} />
             ) : (
               <CardFace card={{ ...fields, num: saved.num, imageUrl: saved.imageUrl }} industry={i} shine={0.3} />
             )}
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-0 w-[45%]"
-              style={{ background: "linear-gradient(100deg, transparent, rgba(255,255,255,0.35), transparent)", animation: "cdx-sweep .9s .7s ease-in-out both" }}
-            />
-          </motion.div>
+          </Reveal>
         </div>
-        <motion.dl className="mt-10 w-full max-w-sm border-t border-divider" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7 }}>
+        <motion.dl className="mt-10 w-full max-w-sm border-t border-divider" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.6 }}>
           {(personal
             ? [["Group", KIND_LABEL[fields.kind]], ...(fields.expiresOn ? [["Expires", fields.expiresOn]] : [])]
             : [["Industry", i?.label ?? "Other"], ["Card", `#${String(saved.num).padStart(3, "0")}`], ...(fields.metAt ? [["Met", fields.metAt]] : [])]
@@ -415,7 +403,7 @@ export function ScanFlow({ industries, mine = false }: { industries: Ind[]; mine
   return (
     <div className="flex flex-col gap-4 px-5 pb-10 pt-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Check the details</h1>
+        <h1 className="display text-[28px]">Check the details</h1>
         <button onClick={reset} className="text-sm text-muted underline underline-offset-4">Retake</button>
       </div>
 

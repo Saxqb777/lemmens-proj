@@ -155,3 +155,70 @@ textarea.field {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Scanner light passing over the photo while the AI reads it. */
+@keyframes cdx-scanline {
+  0% {
+    transform: translateY(-30%);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(330%);
+    opacity: 0;
+  }
+}
+
+/* Page transitions (React view transitions). Short and quiet. */
+::view-transition-group(.morph) {
+  animation-duration: 380ms;
+}
+::view-transition-image-pair(.morph) {
+  animation-name: cdx-via-blur;
+}
+@keyframes cdx-via-blur {
+  30% {
+    filter: blur(3px);
+  }
+}
+::view-transition-old(.slide-down) {
+  animation: 150ms ease-out both cdx-fade reverse, 150ms ease-out both cdx-slide-y reverse;
+}
+::view-transition-new(.slide-up) {
+  animation: 210ms ease-in 150ms both cdx-fade, 400ms cubic-bezier(0.2, 0.8, 0.2, 1) both cdx-slide-y;
+}
+@keyframes cdx-fade {
+  from {
+    filter: blur(3px);
+    opacity: 0;
+  }
+  to {
+    filter: blur(0);
+    opacity: 1;
+  }
+}
+@keyframes cdx-slide-y {
+  from {
+    transform: translateY(14px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+/* Faint film grain, used sparingly on hero surfaces. */
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.06;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.grain > * { position: relative; z-index: 1; }

@@ -6,6 +6,8 @@ import { db, schema } from "@/lib/db";
 declare module "next-auth" {
   interface Session {
     user: { id: string; name?: string | null; email?: string | null; image?: string | null };
+    // When the person last signed in with Google. A fresh sign-in lets them reset a forgotten PIN.
+    signedInAt?: number;
   }
 }
 
@@ -24,6 +26,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           .onConflictDoUpdate({ target: schema.users.email, set: { name: profile.name ?? null } })
           .returning({ id: schema.users.id });
         token.uid = rows[0].id;
+        token.signedInAt = Date.now();
       }
       if (!token.uid && token.email) {
         const u = await db().query.users.findFirst({ where: eq(schema.users.email, token.email.toLowerCase()) });
@@ -33,6 +36,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     session({ session, token }) {
       if (token.uid) session.user.id = token.uid as string;
+      if (typeof token.signedInAt === "number") session.signedInAt = token.signedInAt;
       return session;
     },
   },

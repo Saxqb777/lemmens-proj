@@ -5,6 +5,10 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   name: text("name"),
   image: text("image"),
+  // PIN for sharing personal cards (IDs, memberships). Stored as "salt:hash", never the PIN itself.
+  pinHash: text("pin_hash"),
+  pinFails: integer("pin_fails").notNull().default(0),
+  pinLockedUntil: timestamp("pin_locked_until", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -24,6 +28,14 @@ export const cards = pgTable(
     ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     num: integer("num").notNull(),
     isOwn: boolean("is_own").notNull().default(false),
+    // business | id | membership | other. Only business cards go in the binder or share freely.
+    kind: text("kind").notNull().default("business"),
+    isPrimary: boolean("is_primary").notNull().default(false),
+    // Personal cards keep their photos encrypted; they are served through /api/img only.
+    isPrivate: boolean("is_private").notNull().default(false),
+    docLabel: text("doc_label").notNull().default(""),
+    docNumber: text("doc_number").notNull().default(""),
+    expiresOn: text("expires_on").notNull().default(""),
     name: text("name").notNull(),
     title: text("title").notNull().default(""),
     company: text("company").notNull().default(""),
@@ -35,6 +47,8 @@ export const cards = pgTable(
     tier: text("tier").notNull().default("standard"),
     imageUrl: text("image_url"),
     backImageUrl: text("back_image_url"),
+    originalUrl: text("original_url"),
+    backOriginalUrl: text("back_original_url"),
     metAt: text("met_at").notNull().default(""),
     metOn: text("met_on").notNull().default(""),
     note: text("note").notNull().default(""),
@@ -49,6 +63,8 @@ export const shares = pgTable("shares", {
   cardId: uuid("card_id").notNull().references(() => cards.id, { onDelete: "cascade" }),
   senderId: uuid("sender_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   askBack: boolean("ask_back").notNull().default(false),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -68,4 +84,5 @@ export const inbox = pgTable(
 );
 
 export type Card = typeof cards.$inferSelect;
+export type Share = typeof shares.$inferSelect;
 export type Industry = typeof industries.$inferSelect;

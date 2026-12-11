@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
-import { getCard, listIndustries } from "@/lib/data";
+import { Suspense, ViewTransition } from "react";
+import { activeShares, clientImages, getCard, listIndustries } from "@/lib/data";
+import { isPersonal } from "@/lib/kinds";
 import { userIdOrRedirect } from "@/lib/session";
 import { CardDetail } from "./CardDetail";
 
@@ -10,10 +11,13 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const [card, industries] = await Promise.all([getCard(userId, id), listIndustries()]);
   if (!card) notFound();
   const ind = industries.find((i) => i.slug === card.industry) ?? null;
+  const links = card.isOwn && isPersonal(card.kind) ? await activeShares(userId, card.id) : [];
+  const imgs = clientImages(card);
   return (
     <CardDetail
       card={{
         id: card.id,
+        kind: card.kind,
         name: card.name,
         title: card.title,
         company: card.company,
@@ -24,13 +28,17 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
         industry: card.industry,
         tier: card.tier,
         num: card.num,
-        imageUrl: card.imageUrl,
-        backImageUrl: card.backImageUrl,
+        docLabel: card.docLabel,
+        docNumber: card.docNumber,
+        expiresOn: card.expiresOn,
         metAt: card.metAt,
         metOn: card.metOn,
         note: card.note,
         isOwn: card.isOwn,
+        isPrimary: card.isPrimary,
+        ...imgs,
       }}
+      links={links.map((l) => ({ code: l.code, expiresAt: l.expiresAt?.toISOString() ?? null }))}
       industry={ind ? { slug: ind.slug, label: ind.label, short: ind.short, color: ind.color } : null}
     />
   );
@@ -38,8 +46,16 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
 
 export default function CardPage(props: PageProps<"/card/[id]">) {
   return (
-    <Suspense fallback={<div className="p-5 text-muted">Loading card…</div>}>
-      <Detail params={props.params} />
+    <Suspense
+      fallback={
+        <ViewTransition exit="slide-down" default="none">
+          <div className="p-5 text-muted">Loading card…</div>
+        </ViewTransition>
+      }
+    >
+      <ViewTransition enter="slide-up" default="none">
+        <Detail params={props.params} />
+      </ViewTransition>
     </Suspense>
   );
 }

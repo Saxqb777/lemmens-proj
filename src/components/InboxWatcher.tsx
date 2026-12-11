@@ -70,14 +70,44 @@ export function InboxWatcher() {
             <span className="label">Card received</span>
             <span className="text-2xl font-semibold tracking-tight">{current.fromName}</span>
           </div>
-          <motion.div
-            style={{ width: 240 }}
-            initial={{ x: 320, y: -160, rotate: 12, scale: 0.7, opacity: 0 }}
-            animate={{ x: 0, y: 0, rotate: 0, scale: 1, opacity: 1 }}
-            transition={{ duration: 0.9, ease: [0.5, 0, 0.2, 1] }}
-          >
-            <CardFace card={current.card} industry={industry} shine={0.25} />
-          </motion.div>
+          <div className="relative" style={{ width: 240 }}>
+            {/* A faint trail behind the card as it flies in */}
+            {[0.18, 0.1].map((o, i) => (
+              <motion.div
+                key={i}
+                aria-hidden
+                className="absolute inset-0 rounded-lg bg-text"
+                style={{ aspectRatio: "5 / 7", filter: "blur(10px)" }}
+                initial={{ x: 320, y: -160, rotate: 12, scale: 0.7, opacity: 0 }}
+                animate={{ x: 0, y: 0, rotate: 0, scale: 1, opacity: [0, o, 0] }}
+                transition={{ duration: 0.9, ease: [0.5, 0, 0.2, 1], delay: 0.06 * (i + 1) }}
+              />
+            ))}
+            <motion.div
+              className="relative"
+              initial={{ x: 320, y: -160, rotate: 12, scale: 0.7, opacity: 0 }}
+              animate={{ x: 0, y: 0, rotate: 0, scale: 1, opacity: 1 }}
+              transition={{ duration: 0.9, ease: [0.5, 0, 0.2, 1] }}
+              onAnimationComplete={() => navigator.vibrate?.(18)}
+            >
+              <CardFace card={current.card} industry={industry} shine={0.25} />
+              {/* One pass of light across the card when it lands */}
+              <motion.div
+                aria-hidden
+                className="pointer-events-none absolute inset-0 overflow-hidden rounded-lg"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: [0, 1, 0] }}
+                transition={{ delay: 0.85, duration: 0.9 }}
+              >
+                <motion.div
+                  className="absolute inset-y-0 w-1/2 bg-[linear-gradient(105deg,transparent,rgba(255,255,255,0.45),transparent)]"
+                  initial={{ x: "-120%" }}
+                  animate={{ x: "260%" }}
+                  transition={{ delay: 0.85, duration: 0.9, ease: "easeOut" }}
+                />
+              </motion.div>
+            </motion.div>
+          </div>
           <motion.div className="flex w-full max-w-xs flex-col gap-2" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9 }}>
             <span className="text-center text-sm text-muted">Added to {industry?.short ?? "your binder"}</span>
             <div className="grid grid-cols-2 gap-2.5">

@@ -75,7 +75,7 @@ export function CardFace({
           <div aria-hidden="true" style={{ position: "relative", flex: 1, margin: "3cqw 4.5cqw 0", borderRadius: "2cqw", background: "#23221F", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
             {card.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={card.imageUrl} alt="" style={{ width: "86%", maxHeight: "86%", objectFit: "contain", transform: "rotate(-2.5deg)", boxShadow: "0 2.5cqw 5cqw rgba(0,0,0,0.5)" }} />
+              <img src={card.imageUrl} alt="" draggable={false} style={{ width: "92%", maxHeight: "90%", objectFit: "contain", borderRadius: "1.6cqw", boxShadow: "0 2.5cqw 6cqw rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.06)" }} />
             ) : (
               <div style={{ width: "80%", aspectRatio: "1.75 / 1", background: paper.paper, color: paper.ink, transform: "rotate(-2.5deg)", boxShadow: "0 2.5cqw 5cqw rgba(0,0,0,0.5)", padding: "4cqw 4.5cqw", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "space-between", fontFamily: paper.serif ? "Georgia, 'Times New Roman', serif" : "inherit" }}>
                 <span style={{ fontSize: "3.6cqw", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", whiteSpace: "nowrap", overflow: "hidden" }}>{company}</span>
@@ -100,6 +100,20 @@ export function CardFace({
             </span>
           </div>
         </div>
+        {/* Light catching the card as it tilts. Embossed cards also catch light on their raised frame. */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            inset: 0,
+            borderRadius: "4.5cqw",
+            pointerEvents: "none",
+            mixBlendMode: "overlay",
+            opacity: Math.min(1, shine * 1.2),
+            background: `radial-gradient(circle at ${shineX}% 25%, rgba(255,255,255,${tier === "embossed" ? 0.55 : 0.4}), transparent 55%)`,
+            transition: "opacity .2s",
+          }}
+        />
         {tier === "foil" && (
           <div
             aria-hidden="true"

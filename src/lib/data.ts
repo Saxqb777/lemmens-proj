@@ -3,6 +3,8 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { customAlphabet } from "nanoid";
 import { db, schema } from "@/lib/db";
 import { colorFor, SEED_INDUSTRIES, shortFor, slugify } from "@/lib/industries";
+import { isKind, isPersonal, type Kind } from "@/lib/kinds";
+import { isEncrypted } from "@/lib/storage";
 import { isTier, type Tier } from "@/lib/tiers";
 
 const { cards, industries, shares, inbox, users } = schema;
@@ -18,14 +20,24 @@ export type CardInput = {
   address?: string;
   industry: string;
   tier?: string;
-  imageUrl?: string | null;
-  backImageUrl?: string | null;
+  kind?: string;
+  docLabel?: string;
+  docNumber?: string;
+  expiresOn?: string;
   metAt?: string;
   metOn?: string;
   note?: string;
 };
 
+export type CardImages = {
+  imageUrl?: string | null;
+  backImageUrl?: string | null;
+  originalUrl?: string | null;
+  backOriginalUrl?: string | null;
+};
+
 const clip = (v: string | undefined | null, n = 200) => (v ?? "").toString().trim().slice(0, n);
+const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 export async function listIndustries() {
   const rows = await db().select().from(industries).orderBy(asc(industries.createdAt), asc(industries.label));
@@ -57,8 +69,11 @@ async function nextNum(ownerId: string) {
   return Number(r[0]?.n ?? 1);
 }
 
+// Text fields only. Photos are changed through setCardImages, so an edit can never wipe them.
 function cleanInput(input: CardInput) {
   const tier: Tier = input.tier && isTier(input.tier) ? input.tier : "standard";
+  const expiresOn = clip(input.expiresOn, 10);
+  const metOn = clip(input.metOn, 10);
   return {
     name: clip(input.name, 120) || "Unnamed",
     title: clip(input.title, 120),
@@ -68,20 +83,44 @@ function cleanInput(input: CardInput) {
     website: clip(input.website, 200),
     address: clip(input.address, 300),
     tier,
-    imageUrl: input.imageUrl ?? null,
-    backImageUrl: input.backImageUrl ?? null,
+    docLabel: clip(input.docLabel, 60),
+    docNumber: clip(input.docNumber, 60),
+    expiresOn: isDate(expiresOn) ? expiresOn : "",
     metAt: clip(input.metAt, 160),
-    metOn: clip(input.metOn, 40),
+    metOn: isDate(metOn) ? metOn : "",
     note: clip(input.note, 2000),
   };
 }
 
-export async function createCard(ownerId: string, input: CardInput, source: string, isOwn = false) {
+export async function createCard(
+  ownerId: string,
+  input: CardInput,
+  source: string,
+  opts: { isOwn?: boolean; images?: CardImages } = {},
+) {
+  const isOwn = Boolean(opts.isOwn);
+  // Only your own cards can be personal. Anything collected from someone else is a business card.
+  const kind: Kind = isOwn && isKind(input.kind) ? input.kind : "business";
   const ind = await ensureIndustry(input.industry || "Other");
   const num = await nextNum(ownerId);
+  const firstBusiness = isOwn && kind === "business" && !(await getPrimaryCard(ownerId));
   const [row] = await db()
     .insert(cards)
-    .values({ ...cleanInput(input), industry: ind.slug, ownerId, num, source, isOwn })
+    .values({
+      ...cleanInput(input),
+      industry: ind.slug,
+      ownerId,
+      num,
+      source,
+      isOwn,
+      kind,
+      isPrivate: isPersonal(kind),
+      isPrimary: firstBusiness,
+      imageUrl: opts.images?.imageUrl ?? null,
+      backImageUrl: opts.images?.backImageUrl ?? null,
+      originalUrl: opts.images?.originalUrl ?? null,
+      backOriginalUrl: opts.images?.backOriginalUrl ?? null,
+    })
     .returning();
   return row;
 }
@@ -93,6 +132,15 @@ export async function updateCard(ownerId: string, id: string, input: CardInput) 
     .set({ ...cleanInput(input), industry: ind.slug })
     .where(and(eq(cards.id, id), eq(cards.ownerId, ownerId)))
     .returning();
+  return row ?? null;
+}
+
+export async function setCardImages(ownerId: string, id: string, images: CardImages) {
+  const set: CardImages = {};
+  if (images.imageUrl !== undefined) set.imageUrl = images.imageUrl;
+  if (images.backImageUrl !== undefined) set.backImageUrl = images.backImageUrl;
+  if (Object.keys(set).length === 0) return getCard(ownerId, id);
+  const [row] = await db().update(cards).set(set).where(and(eq(cards.id, id), eq(cards.ownerId, ownerId))).returning();
   return row ?? null;
 }
 
@@ -108,37 +156,94 @@ export async function listCards(ownerId: string) {
     .orderBy(desc(cards.createdAt));
 }
 
+export async function listOwnCards(ownerId: string) {
+  return db()
+    .select()
+    .from(cards)
+    .where(and(eq(cards.ownerId, ownerId), eq(cards.isOwn, true)))
+    .orderBy(desc(cards.isPrimary), asc(cards.createdAt));
+}
+
 export async function getCard(ownerId: string, id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   return (await db().query.cards.findFirst({ where: and(eq(cards.id, id), eq(cards.ownerId, ownerId)) })) ?? null;
 }
 
-export async function getOwnCard(ownerId: string) {
-  return (await db().query.cards.findFirst({ where: and(eq(cards.ownerId, ownerId), eq(cards.isOwn, true)) })) ?? null;
+// Your main business card: the one sent back in a swap and shown first on the share screen.
+export async function getPrimaryCard(ownerId: string) {
+  const own = await db()
+    .select()
+    .from(cards)
+    .where(and(eq(cards.ownerId, ownerId), eq(cards.isOwn, true), eq(cards.kind, "business")))
+    .orderBy(desc(cards.isPrimary), asc(cards.createdAt))
+    .limit(1);
+  return own[0] ?? null;
 }
 
-export async function saveOwnCard(ownerId: string, input: CardInput) {
-  const existing = await getOwnCard(ownerId);
-  if (existing) return updateCard(ownerId, existing.id, input);
-  return createCard(ownerId, input, "manual", true);
+export async function setPrimary(ownerId: string, id: string) {
+  const card = await getCard(ownerId, id);
+  if (!card || !card.isOwn || card.kind !== "business") return false;
+  await db().update(cards).set({ isPrimary: false }).where(and(eq(cards.ownerId, ownerId), eq(cards.isOwn, true)));
+  await db().update(cards).set({ isPrimary: true }).where(eq(cards.id, id));
+  return true;
 }
 
-export async function createShare(senderId: string, cardId: string, askBack: boolean) {
+// "Make a card" form: creates a new business card of your own, or edits one.
+export async function saveOwnCard(ownerId: string, input: CardInput, id?: string) {
+  if (id) {
+    const existing = await getCard(ownerId, id);
+    if (!existing?.isOwn) return null;
+    return updateCard(ownerId, id, input);
+  }
+  return createCard(ownerId, { ...input, kind: "business" }, "manual", { isOwn: true });
+}
+
+// Photos of personal cards are encrypted; these links go through /api/img, which checks access.
+export function clientImages(card: schema.Card, shareCode?: string) {
+  const q = shareCode ? `?s=${encodeURIComponent(shareCode)}` : "";
+  const map = (url: string | null, which: string) => (url ? (isEncrypted(url) ? `/api/img/${card.id}/${which}${q}` : url) : null);
+  return {
+    imageUrl: map(card.imageUrl, "front"),
+    backImageUrl: map(card.backImageUrl, "back"),
+    originalUrl: card.originalUrl ? `/api/img/${card.id}/original${q}` : null,
+    backOriginalUrl: card.backOriginalUrl ? `/api/img/${card.id}/back-original${q}` : null,
+  };
+}
+
+export async function createShare(senderId: string, cardId: string, opts: { askBack: boolean; expiresAt?: Date | null }) {
   const card = await getCard(senderId, cardId);
   if (!card) return null;
   const code = shareCode();
-  await db().insert(shares).values({ code, cardId, senderId, askBack });
+  await db()
+    .insert(shares)
+    .values({ code, cardId, senderId, askBack: card.kind === "business" ? opts.askBack : false, expiresAt: opts.expiresAt ?? null });
   return code;
 }
+
+const live = (s: schema.Share) => !s.revokedAt && (!s.expiresAt || s.expiresAt.getTime() > Date.now());
 
 export async function getShare(code: string) {
   if (!/^[0-9A-Za-z]{6,20}$/.test(code)) return null;
   const share = await db().query.shares.findFirst({ where: eq(shares.code, code) });
   if (!share) return null;
+  if (!live(share)) return { expired: true as const };
   const card = await db().query.cards.findFirst({ where: eq(cards.id, share.cardId) });
   const sender = await db().query.users.findFirst({ where: eq(users.id, share.senderId) });
   if (!card || !sender) return null;
-  return { share, card, senderName: sender.name ?? "Someone" };
+  return { expired: false as const, share, card, senderName: sender.name ?? "Someone" };
+}
+
+export async function activeShares(senderId: string, cardId: string) {
+  const rows = await db()
+    .select()
+    .from(shares)
+    .where(and(eq(shares.senderId, senderId), eq(shares.cardId, cardId)))
+    .orderBy(desc(shares.createdAt));
+  return rows.filter(live);
+}
+
+export async function revokeShare(senderId: string, code: string) {
+  await db().update(shares).set({ revokedAt: new Date() }).where(and(eq(shares.code, code), eq(shares.senderId, senderId)));
 }
 
 const copyFields = (c: schema.Card): CardInput => ({
@@ -151,17 +256,17 @@ const copyFields = (c: schema.Card): CardInput => ({
   address: c.address,
   industry: c.industry,
   tier: c.tier,
-  imageUrl: c.imageUrl,
-  backImageUrl: c.backImageUrl,
 });
 
-// Someone signed in taps "Add to my CardDex" on a shared link.
+// Someone signed in taps "Add to my CardDex" on a shared link. Business cards only.
 export async function collectShare(userId: string, code: string) {
   const found = await getShare(code);
-  if (!found) return null;
+  if (!found || found.expired || found.card.kind !== "business") return null;
   if (found.share.senderId === userId) return { card: found.card, own: true };
   const today = new Date().toISOString().slice(0, 10);
-  const card = await createCard(userId, { ...copyFields(found.card), metOn: today }, "shared");
+  const card = await createCard(userId, { ...copyFields(found.card), metOn: today }, "shared", {
+    images: { imageUrl: found.card.imageUrl, backImageUrl: found.card.backImageUrl },
+  });
   const me = await db().query.users.findFirst({ where: eq(users.id, userId) });
   await db().insert(inbox).values([
     { userId, cardId: card.id, kind: "received", fromName: found.card.name },
@@ -170,14 +275,13 @@ export async function collectShare(userId: string, code: string) {
   return { card, own: false };
 }
 
-// "Send your card back", from a signed-in user's own card or a short form.
-export async function replyToShare(code: string, input: CardInput, fromUserId?: string | null) {
+// "Send your card back", from a signed-in user's main card or a short form.
+export async function replyToShare(code: string, input: CardInput, images: CardImages = {}) {
   const found = await getShare(code);
-  if (!found) return null;
+  if (!found || found.expired || found.card.kind !== "business") return null;
   const today = new Date().toISOString().slice(0, 10);
-  const card = await createCard(found.share.senderId, { ...input, metOn: today }, "received");
+  const card = await createCard(found.share.senderId, { ...input, metOn: today }, "received", { images });
   await db().insert(inbox).values({ userId: found.share.senderId, cardId: card.id, kind: "received", fromName: card.name });
-  void fromUserId;
   return card;
 }
 

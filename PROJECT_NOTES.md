@@ -19,12 +19,13 @@ Running notes so any future chat can pick up where we left off.
 - `motion` for animations, `qrcode` for QR codes.
 
 ## Env vars (never commit values)
-- `DATABASE_URL`, `ANTHROPIC_API_KEY`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `BLOB_READ_WRITE_TOKEN`.
+- `DATABASE_URL`, `ANTHROPIC_API_KEY`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `BLOB_READ_WRITE_TOKEN`, `IMAGE_KEY` (encrypts private photos; changing it makes old private photos unreadable).
 - Google OAuth redirect URI: `https://<domain>/api/auth/callback/google`.
 
 ## Map of the code
-- Pages: `/` landing, `/binder`, `/scan`, `/card/[id]`, `/share`, `/me`, `/settings`, `/c/[code]` (public link page).
-- APIs: `src/app/api/*` (scan, cards, shares, inbox, me, s/[code]/{vcard,collect,reply}).
+- Pages: `/` landing, `/binder`, `/scan` (`?mine=1` for your own cards), `/card/[id]`, `/wallet` (My cards), `/me` (make a card), `/settings` (theme + PIN), `/c/[code]` (public link page). `/share` redirects to `/wallet`.
+- APIs: `src/app/api/*` (scan, cards, cards/[id]/{images,corners,primary}, img/[id]/[which], shares, shares/[code], pin, inbox, me, s/[code]/{vcard,collect,reply}).
+- v2 helpers: `src/lib/kinds.ts` (card kinds, expiry, masking), `storage.ts` (encrypted blobs), `pin.ts`, `warp.ts` (cut-out), `upload.ts`.
 - Data logic: `src/lib/data.ts`. Tier rules: `src/lib/tiers.ts`. Industries: `src/lib/industries.ts`.
 - Swap animation: `src/components/InboxWatcher.tsx` polls `/api/inbox` every 5s.
 - Design preview canvas (claude.ai artifact): https://claude.ai/artifact/Wktf6kgMmQRpyQa83xPsoP
@@ -39,6 +40,13 @@ Running notes so any future chat can pick up where we left off.
 - Scan photos are public by unguessable URL.
 - Deferred: achievements, map, Apple Wallet, NFC.
 
+## v2 (built 2026-12-11)
+- My cards: Business / ID / Membership / Other, AI sorts them. One main business card. Expiry banner.
+- Personal cards: share only with a PIN (4-6 digits), links expire 1h/24h/7d, can be cancelled, view only. Photos encrypted. 5 wrong tries = 15 min lock. Forgot PIN = sign in again.
+- Card cut-out: AI gives 4 corners, phone flattens the card, user can drag corners. "Fix the crop" on old cards.
+- Effects: landing deal + float, binder deal/reshuffle/morph, tilt + glare, scan sweep + lift-out, arrival trail + shine. Respects reduced motion.
+- DB migration `drizzle/0001_wallet.sql` already applied to Neon.
+
 ## Status log
 - Old "Keyline" project removed (still in git history / main).
 - v1 code written; build, lint and typecheck pass.
@@ -47,6 +55,7 @@ Running notes so any future chat can pick up where we left off.
 - Vercel Blob store "carddex-scans". All env vars set on Vercel.
 - Google OAuth client made (project "My First Project"), in Testing mode: only listed test users can sign in.
 - Vercel's production branch is NOT this branch. Deploy to production by redeploying from this branch (target production).
+- v2 deployed (see v2 section).
 - Next: add a /privacy page, fill Google "Branding" page, then "Publish app" so anyone can sign in.
 
 ## User preferences

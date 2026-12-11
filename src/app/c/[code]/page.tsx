@@ -1,16 +1,31 @@
 import { connection } from "next/server";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { auth } from "@/auth";
-import { getOwnCard, getShare, listIndustries } from "@/lib/data";
+import { clientImages, getPrimaryCard, getShare, listIndustries } from "@/lib/data";
+import { isPersonal } from "@/lib/kinds";
+import { PrivateCard } from "./PrivateCard";
 import { SharedCard } from "./SharedCard";
 
 export async function generateMetadata({ params }: PageProps<"/c/[code]">): Promise<Metadata> {
   const { code } = await params;
   const found = await getShare(code);
   if (!found) return { title: "Card not found · CardDex" };
+  if (found.expired) return { title: "Link expired · CardDex" };
+  if (isPersonal(found.card.kind)) return { title: "Shared privately · CardDex", robots: { index: false } };
   return { title: `${found.card.name} · CardDex`, description: [found.card.title, found.card.company].filter(Boolean).join(", ") };
+}
+
+function Expired() {
+  return (
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-3 px-8 text-center">
+      <h1 className="text-2xl font-semibold tracking-tight">This link has expired</h1>
+      <p className="text-sm leading-relaxed text-muted">It ran out or the owner cancelled it. Ask them to send a new one.</p>
+      <Link href="/" className="pt-2 text-sm underline underline-offset-4">What is CardDex?</Link>
+    </div>
+  );
 }
 
 async function Shared({ params }: { params: PageProps<"/c/[code]">["params"] }) {
@@ -18,10 +33,24 @@ async function Shared({ params }: { params: PageProps<"/c/[code]">["params"] }) 
   await connection();
   const [found, session, industries] = await Promise.all([getShare(code), auth(), listIndustries()]);
   if (!found) notFound();
-  const userId = session?.user?.id ?? null;
-  const own = userId ? await getOwnCard(userId) : null;
-  const ind = industries.find((i) => i.slug === found.card.industry);
+  if (found.expired) return <Expired />;
   const c = found.card;
+  const userId = session?.user?.id ?? null;
+
+  if (isPersonal(c.kind)) {
+    const img = clientImages(c, code);
+    return (
+      <PrivateCard
+        senderName={found.senderName}
+        expiresAt={found.share.expiresAt ? found.share.expiresAt.toISOString() : null}
+        card={{ kind: c.kind, name: c.name, company: c.company, docLabel: c.docLabel, docNumber: c.docNumber, expiresOn: c.expiresOn, imageUrl: img.imageUrl }}
+        backImageUrl={img.backImageUrl}
+      />
+    );
+  }
+
+  const own = userId ? await getPrimaryCard(userId) : null;
+  const ind = industries.find((i) => i.slug === c.industry);
   return (
     <SharedCard
       code={code}

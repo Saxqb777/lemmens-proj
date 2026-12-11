@@ -59,3 +59,9 @@ export const IconTrash = ({ size, className }: P) => (
 export const IconChevron = ({ size, className }: P) => (
   <svg {...base(size)} strokeWidth={2} className={className}><path d="M9 5l7 7-7 7" /></svg>
 );
+export const IconWallet = ({ size, className }: P) => (
+  <svg {...base(size)} className={className}><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18" /><path d="M7 3h10" /><path d="M15 15h2" /></svg>
+);
+export const IconLock = ({ size, className }: P) => (
+  <svg {...base(size)} className={className}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+);

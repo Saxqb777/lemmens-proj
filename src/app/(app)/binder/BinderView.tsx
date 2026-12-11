@@ -1,9 +1,10 @@
 "use client";
 
+import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, ViewTransition } from "react";
 import { CardFace, type FaceCard } from "@/components/CardFace";
-import { IconPlus, IconSearch } from "@/components/icons";
+import { IconPlus, IconSearch, IconWallet } from "@/components/icons";
 import { ThemeToggle } from "@/components/Theme";
 
 type BCard = FaceCard & { id: string; metAt: string; note: string };
@@ -36,8 +37,8 @@ export function BinderView({ cards, industries }: { cards: BCard[]; industries: 
           </div>
           <div className="flex gap-2">
             <ThemeToggle />
-            <Link href="/me" aria-label="Your card and settings" className="flex h-11 w-11 items-center justify-center rounded-full border border-line text-[15px] font-semibold">
-              Me
+            <Link href="/wallet" aria-label="My cards" className="flex h-11 w-11 items-center justify-center rounded-full border border-line">
+              <IconWallet size={19} />
             </Link>
           </div>
         </div>
@@ -81,11 +82,26 @@ export function BinderView({ cards, industries }: { cards: BCard[]; industries: 
       </div>
 
       <div className="grid grid-cols-2 gap-3.5 px-5">
-        {shown.map((c) => (
-          <Link key={c.id} href={`/card/${c.id}`} className="block">
-            <CardFace card={c} industry={byId.get(c.industry)} />
-          </Link>
-        ))}
+        <AnimatePresence mode="popLayout" initial={false}>
+          {shown.map((c, i) => (
+            <motion.div
+              key={c.id}
+              layout
+              initial={{ opacity: 0, y: 40, rotate: i % 2 ? 4 : -4, scale: 0.92 }}
+              animate={{ opacity: 1, y: 0, rotate: 0, scale: 1, transition: { type: "spring", stiffness: 260, damping: 24, delay: Math.min(i, 8) * 0.04 } }}
+              exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.15 } }}
+              whileTap={{ scale: 0.96, y: -4 }}
+            >
+              <Link href={`/card/${c.id}`} className="block">
+                <ViewTransition name={`card-${c.id}`} share="morph" default="none">
+                  <div>
+                    <CardFace card={c} industry={byId.get(c.industry)} />
+                  </div>
+                </ViewTransition>
+              </Link>
+            </motion.div>
+          ))}
+        </AnimatePresence>
         <Link href="/scan" className="flex aspect-[5/7] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong text-[13px] text-muted">
           <IconPlus size={22} />
           Scan a card
